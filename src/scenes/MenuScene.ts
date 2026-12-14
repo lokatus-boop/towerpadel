@@ -3,7 +3,7 @@ import { Button, txt, FONT_BOLD } from '../systems/ui';
 import { save, persist, DIFF, Difficulty, rankingPoints, resetProgress } from '../systems/save';
 import { sfx } from '../systems/audio';
 import { setupCamera, go, TS, RES } from '../systems/view';
-import { cover } from '../systems/art';
+import { cover, ballArt } from '../systems/art';
 
 export class MenuScene extends Phaser.Scene {
   constructor() {
@@ -50,6 +50,9 @@ export class MenuScene extends Phaser.Scene {
     const t1 = mk('TOWER', 46, 54);
     const t2 = mk('PÁDEL', 144, 112);
     t1.setLetterSpacing(14);
+    const ba = ballArt(this, 'normal', 74);
+    const logoBall = this.add.image(W / 2 + 222, 62, ba.key).setScale(ba.scale).setAngle(-12);
+    this.tweens.add({ targets: logoBall, y: 52, angle: 12, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     this.tweens.add({ targets: [t1, t2], scale: 1.03, duration: 1100, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     const tag = txt(this, W / 2, 224, 'Defiende tu cristal en el circuito mundial', 20, '#ffffff', true).setOrigin(0.5);
     tag.setStroke('#0a1426', 5);

@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
+import { ballArt } from '../systems/art';
 import { Button, txt, panel, backdrop } from '../systems/ui';
-import { setupCamera, go, TS } from '../systems/view';
+import { setupCamera, go } from '../systems/view';
 import { PLAYERS, PlayerDef } from '../data/players';
 import { SHOT_INFO, describeFx } from '../data/shots';
 import { ENEMIES } from '../data/enemies';
@@ -103,7 +104,10 @@ export class GalleryScene extends Phaser.Scene {
           const im = this.add.image(x + 50, y + 58, 'art_jefe');
           im.setScale(104 / im.height);
           d.add(im);
-        } else d.add(this.add.image(x + 50, y + 58, 'ball_' + e.id).setScale(1.9 * TS));
+        } else {
+          const ba = ballArt(this, e.id, 70);
+          d.add(this.add.image(x + 50, y + 58, ba.key).setScale(ba.scale));
+        }
         d.add(txt(this, x + 100, y + 10, e.name, 18, '#ffffff', true));
         d.add(txt(this, x + 100, y + 38, e.desc, 13, '#d7ecff').setWordWrapWidth(300));
         d.add(txt(this, x + 100, y + 80, `Vida ${e.hp} · Vel ${e.speed}${e.armor ? ' · Blindaje ' + e.armor : ''} · Quita ${e.lives}♥`, 13, '#9be7ff'));

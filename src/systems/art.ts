@@ -2,6 +2,7 @@
 import Phaser from 'phaser';
 import { PLAYERS } from '../data/players';
 import { TOURNAMENTS } from '../data/tournaments';
+import { TS } from './view';
 import { playerSvg, racketSvg, ballSvg, BALL_STYLES, bossSvg, ICONS, PROPS, courtSvg, svgDoc, hx, OL } from './svgart';
 
 export function shade(c: number, f: number): number {
@@ -63,6 +64,18 @@ export function queueIllustrations(scene: Phaser.Scene): void {
   for (const p of PLAYERS) L.image('pt_' + p.id, `art/p_${p.id}.webp`);
   for (const t of TOURNAMENTS) L.image('sede_' + t.id, `art/sede_${t.id}.webp`);
   for (const k of ['menu', 'victoria', 'derrota', 'jefe']) L.image('art_' + k, `art/${k}.webp`);
+  for (const k of BALL_ART) L.image('bi_' + k, `art/ball_${k}.webp`);
+}
+
+/** Pelotas ilustradas: parte del lienzo que ocupa el cuerpo de la bola (el resto son estelas). */
+const BALL_ART = ['normal', 'mini', 'rapida', 'pesada', 'racimo', 'efecto', 'gigante'];
+const BALL_FIT: Record<string, number> = { rapida: 0.8, efecto: 0.8, racimo: 0.85 };
+
+/** Textura y escala de una pelota rival para que su cuerpo mida `diam` px. */
+export function ballArt(scene: Phaser.Scene, id: string, diam: number): { key: string; scale: number } {
+  const key = 'bi_' + id;
+  if (!scene.textures.exists(key)) return { key: 'ball_' + id, scale: TS * (diam / 26) };
+  return { key, scale: diam / (scene.textures.get(key).getSourceImage().width * (BALL_FIT[id] ?? 1)) };
 }
 
 /** Coloca una imagen recortada para cubrir un rectángulo (como object-fit: cover). */

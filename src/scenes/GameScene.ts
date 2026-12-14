@@ -8,7 +8,7 @@ import { Button, txt, panel, hex } from '../systems/ui';
 import { save, persist, DIFF, highestUnlocked, STAR_SHARE } from '../systems/save';
 import { sfx } from '../systems/audio';
 import { setupCamera, go, TS } from '../systems/view';
-import { cover } from '../systems/art';
+import { cover, ballArt } from '../systems/art';
 
 type Targeting = 'first' | 'last' | 'strong' | 'close';
 const TARGET_LABEL: Record<Targeting, string> = { first: 'Primera', last: 'Última', strong: 'Más fuerte', close: 'Cercana' };
@@ -48,6 +48,7 @@ interface Enemy {
   shadow: Phaser.GameObjects.Image;
   alive: boolean;
   wob: number;
+  bs: number;
   mult: number;
 }
 
@@ -690,11 +691,12 @@ export class GameScene extends Phaser.Scene {
   private spawn(type: string, hpMult: number, dist = 0): Enemy {
     const def = ENEMIES[type];
     const hp = def.hp * hpMult;
-    const sprite = this.add.image(-100, -100, 'ball_' + type).setScale(TS);
+    const art = def.boss ? { key: 'ball_' + type, scale: TS } : ballArt(this, type, def.radius * 2.3 + 5);
+    const sprite = this.add.image(-100, -100, art.key).setScale(art.scale);
     const shadow = this.add.image(-100, -100, 'bshadow').setScale(((def.radius * 2.2) / 40) * TS * 2, TS * (def.radius / 9));
     this.layerShadows.add(shadow);
     this.layerEnemies.add(sprite);
-    const e: Enemy = { def, hp, maxHp: hp, dist, x: 0, y: 0, slowUntil: 0, slowF: 0, dotUntil: 0, dotDps: 0, spawnT: def.spawn?.every ?? 0, sprite, shadow, alive: true, wob: Math.random() * 6, mult: hpMult };
+    const e: Enemy = { def, hp, maxHp: hp, dist, x: 0, y: 0, slowUntil: 0, slowF: 0, dotUntil: 0, dotDps: 0, spawnT: def.spawn?.every ?? 0, sprite, shadow, alive: true, wob: Math.random() * 6, bs: art.scale, mult: hpMult };
     this.track.at(dist, e);
     sprite.setPosition(e.x, e.y);
     this.enemies.push(e);
@@ -760,9 +762,9 @@ export class GameScene extends Phaser.Scene {
       const hop = e.def.boss ? Math.abs(Math.sin(e.wob)) * 2 : Math.abs(Math.sin(e.wob)) * (6 + e.def.radius * 0.4);
       e.sprite.setPosition(e.x, e.y - hop);
       e.shadow.setPosition(e.x + 2, e.y + e.def.radius * 0.7).setAlpha(1 - hop / 30);
-      if (!e.def.boss) e.sprite.setScale(TS * (1 + (hop < 1.5 ? 0.12 : 0)), TS * (hop < 1.5 ? 0.86 : 1));
+      if (!e.def.boss) e.sprite.setScale(e.bs * (1 + (hop < 1.5 ? 0.12 : 0)), e.bs * (hop < 1.5 ? 0.86 : 1));
       if (e.def.boss) e.sprite.setFlipX(this.track.angleAt(e.dist) > Math.PI / 2 || this.track.angleAt(e.dist) < -Math.PI / 2);
-      if (!e.def.boss) e.sprite.rotation += (v * dt) / e.def.radius;
+      if (!e.def.boss) e.sprite.setAngle(Math.sin(e.wob * 0.5) * 10);
       if (slowed) e.sprite.setTint(0x9fd8ff);
       else if (e.dotUntil > this.gt) e.sprite.setTint(0xb7ff9f);
       else e.sprite.clearTint();
