@@ -131,7 +131,7 @@ export class GameScene extends Phaser.Scene {
   private livesTxt!: Phaser.GameObjects.Text;
   private waveTxt!: Phaser.GameObjects.Text;
   private roundTxt!: Phaser.GameObjects.Text;
-  private shopBtns: { def: PlayerDef; btn: Button; open: boolean }[] = [];
+  private shopBtns: { def: PlayerDef; btn: Button; open: boolean; sel: Phaser.GameObjects.Graphics }[] = [];
   private info!: Phaser.GameObjects.Container;
   private upBtns: { btn: Button; path: number }[] = [];
   private nextBtn!: Button;
@@ -241,14 +241,15 @@ export class GameScene extends Phaser.Scene {
     this.moneyTxt = txt(this, x + 48, 11, '', 26, '#ffd54f', true);
     this.add.image(x + 152, 27, 'heart').setScale(1.15 * TS);
     this.livesTxt = txt(this, x + 170, 11, '', 26, '#ff8a9a', true);
-    txt(this, x + 120, 54, 'FICHAJES', 16, '#9be7ff', true).setOrigin(0.5, 0);
+    txt(this, x + 120, 52, 'FICHAJES', 17, '#9be7ff', true).setOrigin(0.5, 0);
 
     const top = this.endless ? Math.max(highestUnlocked(), this.tIndex) : this.tIndex;
     PLAYERS.forEach((p, i) => {
       const col = i % 2, row = Math.floor(i / 2);
-      const bx = x + 62 + col * 116, by = 120 + row * 86;
+      const CW = 112, CH = 94;
+      const bx = x + 63 + col * 116, by = 76 + CH / 2 + row * 97;
       const open = top >= p.unlockAt;
-      const btn = new Button(this, bx, by + 6, 110, 80, open ? `${p.cost}` : '', open ? p.look.shirt : 0x232c3a, () => {
+      const btn = new Button(this, bx, by, CW, CH, '', open ? p.look.shirt : 0x1c2533, () => {
         if (!open) {
           this.showLockedInfo(p);
           return;
@@ -256,12 +257,33 @@ export class GameScene extends Phaser.Scene {
         if (this.placing === p) this.cancelPlacing();
         else this.startPlacing(p);
       }, { size: 15 });
-      btn.label.setPosition(24, 22).setColor('#ffe57f').setFontSize(17);
-      const coin = this.add.image(-2, 23, 'coin').setScale(0.6 * TS);
-      const face = this.add.image(-26, 4, (open ? 'p_' : 'sil_') + p.id).setScale(0.8 * TS);
-      if (open) btn.addFace(face, coin, txt(this, 22, -34, p.name.split(' ')[0], 15, '#ffffff', true).setOrigin(0.5, 0));
-      else btn.addFace(face, this.add.image(26, 0, 'lock').setScale(TS));
-      this.shopBtns.push({ def: p, btn, open });
+      // retrato ilustrado recortado como cromo
+      const pt = this.add.image(0, -CH / 2 + 3, 'pt_' + p.id).setOrigin(0.5, 0);
+      const sc = (CW - 4) / pt.width;
+      const cw = (CW - 8) / sc, ch = (CH - 30) / sc;
+      pt.setScale(sc).setCrop((pt.width - cw) / 2, 0, cw, ch);
+      if (!open) pt.setTint(0x0a101c);
+      const strip = this.add.graphics();
+      strip.fillStyle(0x0a1426, 0.82);
+      strip.fillRoundedRect(-CW / 2 + 3, CH / 2 - 30, CW - 6, 24, { tl: 0, tr: 0, bl: 9, br: 9 });
+      const items: Phaser.GameObjects.GameObject[] = [pt, strip];
+      if (open) {
+        items.push(txt(this, -CW / 2 + 8, CH / 2 - 29, p.name.split(' ')[0], 14, '#ffffff', true));
+        const pill = this.add.graphics();
+        pill.fillStyle(0x0a1426, 0.9);
+        pill.fillRoundedRect(CW / 2 - 52, -CH / 2 + 6, 46, 20, 10);
+        items.push(pill, this.add.image(CW / 2 - 42, -CH / 2 + 16, 'coin').setScale(0.55 * TS), txt(this, CW / 2 - 9, -CH / 2 + 6, `${p.cost}`, 14, '#ffe57f', true).setOrigin(1, 0));
+      } else {
+        const t = TOURNAMENTS[p.unlockAt];
+        items.push(this.add.image(0, -10, 'lock').setScale(1.1 * TS), txt(this, 0, CH / 2 - 28, t.city, 12, '#8fa3bd', false).setOrigin(0.5, 0));
+      }
+      const sel = this.add.graphics();
+      sel.lineStyle(4, 0xe6ff3a, 1);
+      sel.strokeRoundedRect(-CW / 2 - 3, -CH / 2 - 3, CW + 6, CH + 6, 15);
+      sel.setVisible(false);
+      items.push(sel);
+      btn.addFace(...items);
+      this.shopBtns.push({ def: p, btn, open, sel });
     });
 
     this.info = this.add.container(0, 0);
@@ -369,7 +391,10 @@ export class GameScene extends Phaser.Scene {
     const tot = this.endless ? '∞' : `${this.totalWaves}`;
     this.waveTxt.setText(`Ola ${Math.max(1, this.wave)}/${tot}`);
     this.roundTxt.setText(this.wave > 0 ? waveLabel(this.wave - 1, this.totalWaves) : 'Calentamiento');
-    for (const s of this.shopBtns) if (s.open) s.btn.setEnabled(this.money >= s.def.cost || this.placing === s.def);
+    for (const s of this.shopBtns) {
+      if (s.open) s.btn.setEnabled(this.money >= s.def.cost || this.placing === s.def);
+      s.sel.setVisible(this.placing === s.def);
+    }
     if (this.selected) {
       const tw = this.selected;
       const total = tw.levels[0] + tw.levels[1];
