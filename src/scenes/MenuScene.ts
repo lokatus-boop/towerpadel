@@ -47,13 +47,11 @@ export class MenuScene extends Phaser.Scene {
       t.setShadow(0, size / 10, '#000000', 0, true, true);
       return t;
     };
-    const t1 = mk('TOWER', 62, 58);
-    const t2 = mk('PÁDEL', 138, 112);
+    const t1 = mk('TOWER', 46, 54);
+    const t2 = mk('PÁDEL', 144, 112);
     t1.setLetterSpacing(14);
-    const logoBall = this.add.image(W / 2 + 230, 88, 'ball_normal').setScale(2.8 * TS);
-    this.tweens.add({ targets: logoBall, angle: 360, duration: 4000, repeat: -1 });
     this.tweens.add({ targets: [t1, t2], scale: 1.03, duration: 1100, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    const tag = txt(this, W / 2, 212, 'Defiende tu cristal en el circuito mundial', 20, '#ffffff', true).setOrigin(0.5);
+    const tag = txt(this, W / 2, 224, 'Defiende tu cristal en el circuito mundial', 20, '#ffffff', true).setOrigin(0.5);
     tag.setStroke('#0a1426', 5);
 
     const cx = W / 2;
