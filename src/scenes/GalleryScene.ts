@@ -50,8 +50,10 @@ export class GalleryScene extends Phaser.Scene {
     this.clear();
     const d = this.detail;
     const open = highestUnlocked() >= p.unlockAt;
-    d.add(this.add.image(455, 215, (open ? 'p_' : 'sil_') + p.id).setScale(2.6 * TS));
-    if (open) d.add(this.add.image(535, 250, 'r_' + p.id).setScale(2.2 * TS).setAngle(25).setOrigin(0.5, 0.9));
+    const pt = this.add.image(470, 318, 'pt_' + p.id).setOrigin(0.5, 1);
+    pt.setScale(Math.min(240 / pt.width, 220 / pt.height));
+    if (!open) pt.setTint(0x111722);
+    d.add(pt);
     if (!open) {
       d.add(txt(this, 600, 160, 'Jugador bloqueado', 30, '#ffffff', true));
       d.add(txt(this, 600, 210, `Gana el torneo anterior a ${TIER_LABEL[TOURNAMENTS[p.unlockAt].tier]} ${TOURNAMENTS[p.unlockAt].city} para ficharlo.`, 18, '#bfe9ff').setWordWrapWidth(620));
@@ -93,7 +95,11 @@ export class GalleryScene extends Phaser.Scene {
         box.fillStyle(0x163e69, 1);
         box.fillRoundedRect(x, y, 420, 116, 10);
         d.add(box);
-        d.add(this.add.image(x + 50, y + 58, 'ball_' + e.id).setScale((e.boss ? 1.1 : 1.9) * TS));
+        if (e.boss) {
+          const im = this.add.image(x + 50, y + 58, 'art_jefe');
+          im.setScale(104 / im.height);
+          d.add(im);
+        } else d.add(this.add.image(x + 50, y + 58, 'ball_' + e.id).setScale(1.9 * TS));
         d.add(txt(this, x + 100, y + 10, e.name, 18, '#ffffff', true));
         d.add(txt(this, x + 100, y + 38, e.desc, 13, '#d7ecff').setWordWrapWidth(300));
         d.add(txt(this, x + 100, y + 80, `Vida ${e.hp} · Vel ${e.speed}${e.armor ? ' · Blindaje ' + e.armor : ''} · Quita ${e.lives}♥`, 13, '#9be7ff'));

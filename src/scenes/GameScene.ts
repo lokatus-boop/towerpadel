@@ -8,6 +8,7 @@ import { Button, txt, panel, hex } from '../systems/ui';
 import { save, persist, DIFF, highestUnlocked, STAR_SHARE } from '../systems/save';
 import { sfx } from '../systems/audio';
 import { setupCamera, go, TS } from '../systems/view';
+import { cover } from '../systems/art';
 
 type Targeting = 'first' | 'last' | 'strong' | 'close';
 const TARGET_LABEL: Record<Targeting, string> = { first: 'Primera', last: 'Última', strong: 'Más fuerte', close: 'Cercana' };
@@ -556,17 +557,24 @@ export class GameScene extends Phaser.Scene {
 
   // ---------------------------------------------------------------- Olas
   private intro(): void {
-    const c = this.add.container(MAP_W / 2, 360);
+    const c = this.add.container(MAP_W / 2, 400).setDepth(55);
     const w = 640, h = 220;
-    c.add(panel(this, -w / 2, -h / 2, w, h, 0x0b2440, 0.94));
+    const frame = this.add.graphics();
+    frame.fillStyle(0x0a1426, 1);
+    frame.fillRoundedRect(-w / 2 - 4, -h / 2 - 184, w + 8, 196, 18);
+    c.add(frame);
+    c.add(cover(this.add.image(0, -h / 2 - 88, 'sede_' + this.t.id), w - 4, 176));
+    c.add(panel(this, -w / 2, -h / 2, w, h, 0x0b2440, 0.96));
     c.add(txt(this, 0, -80, this.t.city === TIER_LABEL[this.t.tier] || this.t.tier === 'Finals' ? this.t.city : `${TIER_LABEL[this.t.tier]} · ${this.t.city}`, 34, hex(TIER_COLOR[this.t.tier]), true).setOrigin(0.5));
     c.add(txt(this, 0, -36, this.endless ? 'Pachanga infinita: ¿cuántas rondas aguantas?' : this.t.blurb, 17, '#d7ecff').setOrigin(0.5).setWordWrapWidth(580).setAlign('center'));
     const newP = PLAYERS.find((p) => p.unlockAt === this.tIndex && this.tIndex > 0);
     let y = 10;
     if (newP && !this.endless) {
-      c.add(this.add.image(-210, 60, 'p_' + newP.id).setScale(1.1 * TS).setOrigin(0.5, 0.9));
-      c.add(txt(this, -160, 22, `¡Nuevo fichaje: ${newP.name}!`, 18, '#e6ff3a', true));
-      c.add(txt(this, -160, 48, newP.role, 14, '#ffd54f'));
+      const pt = this.add.image(-235, 106, 'pt_' + newP.id).setOrigin(0.5, 1);
+      pt.setScale(112 / pt.height);
+      c.add(pt);
+      c.add(txt(this, -150, 22, `¡Nuevo fichaje: ${newP.name}!`, 20, '#e6ff3a', true));
+      c.add(txt(this, -150, 50, `${newP.nick} · ${newP.role}`, 15, '#ffd54f'));
       y = 90;
     } else {
       c.add(
@@ -577,7 +585,7 @@ export class GameScene extends Phaser.Scene {
     c.add(txt(this, 0, y, 'Coloca jugadores y pulsa ▶ Empezar', 14, '#9be7ff').setOrigin(0.5));
     c.setScale(0.7).setAlpha(0);
     this.tweens.add({ targets: c, scale: 1, alpha: 1, duration: 300, ease: 'Back.easeOut' });
-    this.time.delayedCall(3200, () => this.tweens.add({ targets: c, alpha: 0, duration: 400, onComplete: () => c.destroy() }));
+    this.time.delayedCall(newP ? 4200 : 3400, () => this.tweens.add({ targets: c, alpha: 0, duration: 400, onComplete: () => c.destroy() }));
   }
 
   private callWave(): void {
@@ -595,7 +603,23 @@ export class GameScene extends Phaser.Scene {
     sfx.whistle();
     const label = waveLabel(this.wave - 1, this.totalWaves);
     this.banner(label === 'FINAL' ? '¡¡FINAL!!' : label);
+    if (w.groups.some((g) => g.type === 'jefe')) this.time.delayedCall(1500, () => this.bossAlert());
     this.refreshHud();
+  }
+
+  private bossAlert(): void {
+    const c = this.add.container(MAP_W + 260, 360).setDepth(52);
+    const g = this.add.graphics();
+    g.fillStyle(0x000000, 0.55);
+    g.fillRoundedRect(-250, -150, 500, 300, 24);
+    g.lineStyle(4, 0xff1744, 1);
+    g.strokeRoundedRect(-250, -150, 500, 300, 24);
+    const img = this.add.image(-90, 10, 'art_jefe');
+    img.setScale(260 / img.height);
+    c.add([g, img, txt(this, 70, -60, '¡JEFE!', 54, '#ff5252', true).setOrigin(0, 0.5), txt(this, 72, 0, 'Lanzabolas 3000', 24, '#ffffff', true), txt(this, 72, 40, 'Dispara bolas mientras avanza.\nQuita 12 vidas si llega.', 14, '#ffd0d0').setLineSpacing(4)]);
+    sfx.glass();
+    this.cameras.main.shake(250, 0.004);
+    this.tweens.add({ targets: c, x: MAP_W / 2, duration: 450, ease: 'Back.easeOut', hold: 1800, yoyo: true, onComplete: () => c.destroy() });
   }
 
   private banner(s: string): void {
@@ -1050,9 +1074,14 @@ export class GameScene extends Phaser.Scene {
   }
 
   // ---------------------------------------------------------------- Modales
-  private openModal(w: number, h: number): Phaser.GameObjects.Container {
+  private openModal(w: number, h: number, art?: string): Phaser.GameObjects.Container {
     const c = this.add.container(0, 0).setDepth(100);
-    const dim = this.add.rectangle(640, 360, 1280, 720, 0x000000, 0.6).setInteractive();
+    if (art) {
+      const bg = cover(this.add.image(640, 360, art), 1280, 720).setAlpha(0);
+      c.add(bg);
+      this.tweens.add({ targets: bg, alpha: 1, duration: 500 });
+    }
+    const dim = this.add.rectangle(640, 360, 1280, 720, 0x000000, art ? 0.25 : 0.6).setInteractive();
     c.add(dim);
     c.add(panel(this, 640 - w / 2, 360 - h / 2, w, h, 0x0b2440, 0.97));
     this.modal = c;
@@ -1083,7 +1112,7 @@ export class GameScene extends Phaser.Scene {
     if (stars > prev) save.stars[this.t.id] = stars;
     persist();
     sfx.win();
-    const c = this.openModal(560, 380);
+    const c = this.openModal(560, 380, 'art_victoria');
     const title = stars === 3 ? '¡CAMPEÓN!' : stars === 2 ? '¡Finalista!' : 'Semifinalista';
     c.add(txt(this, 640, 220, title, 46, '#e6ff3a', true).setOrigin(0.5));
     c.add(txt(this, 640, 268, `${TIER_LABEL[this.t.tier]} ${this.t.city}`, 22, '#ffffff', true).setOrigin(0.5));
@@ -1108,7 +1137,7 @@ export class GameScene extends Phaser.Scene {
     if (this.over) return;
     this.over = true;
     sfx.lose();
-    const c = this.openModal(540, 330);
+    const c = this.openModal(540, 330, 'art_derrota');
     c.add(txt(this, 640, 240, this.endless ? 'Fin de la pachanga' : 'Eliminado', 44, '#ff8a9a', true).setOrigin(0.5));
     const where = this.endless ? `Has aguantado hasta la ronda ${this.wave}` : `Caíste en ${waveLabel(this.wave - 1, this.totalWaves)} (${this.wave}/${this.totalWaves})`;
     c.add(txt(this, 640, 300, where, 19, '#ffffff', true).setOrigin(0.5));

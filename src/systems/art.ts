@@ -56,3 +56,20 @@ export function queueArt(scene: Phaser.Scene): void {
     } else add(k, svgDoc(w, h, body));
   }
 }
+
+/** Ilustraciones (generadas con Gemini) en public/art. */
+export function queueIllustrations(scene: Phaser.Scene): void {
+  const L = scene.load;
+  for (const p of PLAYERS) L.image('pt_' + p.id, `art/p_${p.id}.webp`);
+  for (const t of TOURNAMENTS) L.image('sede_' + t.id, `art/sede_${t.id}.webp`);
+  for (const k of ['menu', 'victoria', 'derrota', 'jefe']) L.image('art_' + k, `art/${k}.webp`);
+}
+
+/** Coloca una imagen recortada para cubrir un rectángulo (como object-fit: cover). */
+export function cover(img: Phaser.GameObjects.Image, w: number, h: number): Phaser.GameObjects.Image {
+  const s = Math.max(w / img.width, h / img.height);
+  img.setScale(s);
+  const cw = w / s, ch = h / s;
+  img.setCrop((img.width - cw) / 2, (img.height - ch) / 2, cw, ch);
+  return img;
+}

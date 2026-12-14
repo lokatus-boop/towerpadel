@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { queueArt } from '../systems/art';
+import { queueArt, queueIllustrations } from '../systems/art';
 import { setupCamera } from '../systems/view';
 
 export class BootScene extends Phaser.Scene {
@@ -20,6 +20,7 @@ export class BootScene extends Phaser.Scene {
       g.fillRoundedRect(443, 393, 394 * p, 12, 6);
     });
     queueArt(this);
+    queueIllustrations(this);
   }
 
   create(): void {

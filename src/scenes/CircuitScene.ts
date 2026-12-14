@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
 import { Button, txt, panel, hex, backdrop } from '../systems/ui';
 import { setupCamera, go, TS } from '../systems/view';
-import { TOURNAMENTS, TIER_COLOR, TIER_LABEL, TIER_POINTS, MAPS } from '../data/tournaments';
+import { cover } from '../systems/art';
+import { TOURNAMENTS, TIER_COLOR, TIER_LABEL, TIER_POINTS } from '../data/tournaments';
 import { save, isUnlocked, rankingPoints, STAR_SHARE } from '../systems/save';
 import { PLAYERS } from '../data/players';
 import { sfx } from '../systems/audio';
@@ -49,39 +50,21 @@ export class CircuitScene extends Phaser.Scene {
       c.add(txt(this, 10, 4, TIER_LABEL[t.tier], 17, '#ffffff', true));
       c.add(txt(this, cw - 10, 5, t.flag, 16, '#ffffff', true).setOrigin(1, 0));
 
-      // mini mapa
-      const m = MAPS[t.map];
-      const mm = this.add.graphics();
-      const s = 0.13, mx = (cw - 1040 * s) / 2, my = 38;
-      mm.fillStyle(t.theme.ground, unlocked ? 1 : 0.3);
-      mm.fillRoundedRect(mx, my, 1040 * s, 720 * s, 6);
-      mm.lineStyle(9, t.theme.pathEdge, unlocked ? 1 : 0.3);
-      mm.beginPath();
-      m.path.forEach(([px, py], k) => {
-        const X = mx + Phaser.Math.Clamp(px, 0, 1040) * s, Y = my + Phaser.Math.Clamp(py, 0, 720) * s;
-        if (k === 0) mm.moveTo(X, Y);
-        else mm.lineTo(X, Y);
-      });
-      mm.strokePath();
-      mm.lineStyle(6, t.theme.path, unlocked ? 1 : 0.3);
-      mm.beginPath();
-      m.path.forEach(([px, py], k) => {
-        const X = mx + Phaser.Math.Clamp(px, 0, 1040) * s, Y = my + Phaser.Math.Clamp(py, 0, 720) * s;
-        if (k === 0) mm.moveTo(X, Y);
-        else mm.lineTo(X, Y);
-      });
-      mm.strokePath();
-      for (const [cx2, cy2, v] of m.courts) {
-        mm.fillStyle(t.theme.court, unlocked ? 1 : 0.3);
-        mm.fillRect(mx + (cx2 - (v ? 46 : 88)) * s, my + (cy2 - (v ? 88 : 46)) * s, (v ? 92 : 176) * s, (v ? 176 : 92) * s);
-      }
-      c.add(mm);
+      // postal de la sede
+      const my = 30;
+      const pic = cover(this.add.image(cw / 2, my + 50, 'sede_' + t.id), cw - 6, 100);
+      if (!unlocked) pic.setTint(0x3a4250);
+      c.add(pic);
+      const fade = this.add.graphics();
+      fade.fillGradientStyle(0x12355c, 0x12355c, 0x12355c, 0x12355c, 0, 0, unlocked ? 0.9 : 0.6, unlocked ? 0.9 : 0.6);
+      fade.fillRect(3, my + 60, cw - 6, 41);
+      c.add(fade);
 
-      c.add(txt(this, 12, 134, t.city, 19, unlocked ? '#ffffff' : '#6b7c8f', true));
+      c.add(txt(this, 12, 124, t.city, 22, unlocked ? '#ffffff' : '#8a98aa', true));
       c.add(txt(this, 12, 160, t.country, 13, unlocked ? '#9fc6e8' : '#55687c'));
 
       if (!unlocked) {
-        c.add(this.add.image(cw / 2, my + 47, 'lock').setScale(1.6 * TS));
+        c.add(this.add.image(cw / 2, my + 48, 'lock').setScale(1.8 * TS));
       } else if (this.endless) {
         const best = save.endlessBest[t.id] ?? 0;
         c.add(txt(this, cw - 12, 160, best ? `Récord: ronda ${best}` : 'Sin récord', 13, '#ffd54f', true).setOrigin(1, 0));
