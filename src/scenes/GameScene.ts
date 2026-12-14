@@ -249,6 +249,7 @@ export class GameScene extends Phaser.Scene {
       const CW = 112, CH = 94;
       const bx = x + 63 + col * 116, by = 76 + CH / 2 + row * 97;
       const open = top >= p.unlockAt;
+      const short = p.name.split(' ').slice(1).join(' ');
       const btn = new Button(this, bx, by, CW, CH, '', open ? p.look.shirt : 0x1c2533, () => {
         if (!open) {
           this.showLockedInfo(p);
@@ -268,14 +269,18 @@ export class GameScene extends Phaser.Scene {
       strip.fillRoundedRect(-CW / 2 + 3, CH / 2 - 30, CW - 6, 24, { tl: 0, tr: 0, bl: 9, br: 9 });
       const items: Phaser.GameObjects.GameObject[] = [pt, strip];
       if (open) {
-        items.push(txt(this, -CW / 2 + 8, CH / 2 - 29, p.name.split(' ')[0], 14, '#ffffff', true));
+        items.push(fit(txt(this, 0, CH / 2 - 29, short, 14, '#ffffff', true).setOrigin(0.5, 0), CW - 12));
         const pill = this.add.graphics();
         pill.fillStyle(0x0a1426, 0.9);
         pill.fillRoundedRect(CW / 2 - 52, -CH / 2 + 6, 46, 20, 10);
         items.push(pill, this.add.image(CW / 2 - 42, -CH / 2 + 16, 'coin').setScale(0.55 * TS), txt(this, CW / 2 - 9, -CH / 2 + 6, `${p.cost}`, 14, '#ffe57f', true).setOrigin(1, 0));
       } else {
         const t = TOURNAMENTS[p.unlockAt];
-        items.push(this.add.image(0, -10, 'lock').setScale(1.1 * TS), txt(this, 0, CH / 2 - 28, t.city, 12, '#8fa3bd', false).setOrigin(0.5, 0));
+        items.push(
+          this.add.image(0, -22, 'lock').setScale(1.1 * TS),
+          fit(txt(this, 0, -4, `Se ficha en ${t.city}`, 11, '#c5d3e6', false).setOrigin(0.5, 0), CW - 12),
+          fit(txt(this, 0, CH / 2 - 29, short, 14, '#8fa3bd', true).setOrigin(0.5, 0), CW - 12)
+        );
       }
       const sel = this.add.graphics();
       sel.lineStyle(4, 0xe6ff3a, 1);
@@ -1183,4 +1188,9 @@ export class GameScene extends Phaser.Scene {
 
 function shadeTier(c: number): number {
   return ((((c >> 16) & 255) * 0.6) << 16) | ((((c >> 8) & 255) * 0.6) << 8) | ((c & 255) * 0.6);
+}
+
+function fit(t: Phaser.GameObjects.Text, maxW: number): Phaser.GameObjects.Text {
+  if (t.width > maxW) t.setScale(maxW / t.width);
+  return t;
 }
