@@ -3,7 +3,7 @@ import { PLAYERS, PlayerDef, MAX_PATH, MAX_TOTAL } from '../data/players';
 import { ShotFx, SHOT_INFO, describeFx } from '../data/shots';
 import { ENEMIES, EnemyDef } from '../data/enemies';
 import { TOURNAMENTS, MAPS, Tournament, TIER_LABEL, TIER_COLOR, TIER_POINTS, Wave, makeWave, makeEndlessWave, waveLabel } from '../data/tournaments';
-import { PathTrack, drawMap, MAP_W, MAP_H, PATH_W } from '../systems/mapdraw';
+import { PathTrack, drawMap, distToAny, MAP_W, MAP_H, PATH_W } from '../systems/mapdraw';
 import { Button, txt, panel, hex } from '../systems/ui';
 import { save, persist, DIFF, highestUnlocked, STAR_SHARE } from '../systems/save';
 import { sfx } from '../systems/audio';
@@ -49,6 +49,7 @@ interface Enemy {
   alive: boolean;
   wob: number;
   bs: number;
+  track: PathTrack;
   mult: number;
 }
 
@@ -98,7 +99,8 @@ export class GameScene extends Phaser.Scene {
   private t!: Tournament;
   private tIndex = 0;
   private endless = false;
-  private track!: PathTrack;
+  private tracks: PathTrack[] = [];
+  private lane = 0;
   private money = 0;
   private lives = 0;
   private maxLives = 0;
@@ -170,16 +172,18 @@ export class GameScene extends Phaser.Scene {
     this.autoNext = false;
     this.autoTimer = -1;
     this.totalWaves = this.endless ? Infinity : this.t.waves;
-    this.money = Math.round(this.t.money * (this.endless ? 1.1 : 1) * this.diff.money);
+    // más dinero inicial cuando hay que defender varias entradas
+    this.money = Math.round(this.t.money * (this.endless ? 1.1 : 1) * this.diff.money * (1 + 0.2 * (MAPS[this.t.map].paths.length - 1)));
     this.lives = this.maxLives = this.diff.lives;
   }
 
   create(): void {
     const map = MAPS[this.t.map];
-    this.track = new PathTrack(map.path);
+    this.tracks = map.paths.map((p) => new PathTrack(p));
+    this.lane = 0;
     setupCamera(this);
     this.input.enabled = true;
-    drawMap(this, map, this.t.theme, this.track, this.t.id);
+    drawMap(this, map, this.t.theme, this.tracks, this.t.id);
     this.ambient();
 
     this.overlay = this.add.graphics();
@@ -474,7 +478,7 @@ export class GameScene extends Phaser.Scene {
 
   private canPlace(x: number, y: number): boolean {
     if (x < 22 || x > MAP_W - 22 || y < 66 || y > MAP_H - 20) return false;
-    if (this.track.distTo(x, y) < PATH_W / 2 + 15) return false;
+    if (distToAny(this.tracks, x, y) < PATH_W / 2 + 15) return false;
     return !this.towers.some((t) => Phaser.Math.Distance.Between(t.x, t.y, x, y) < 38);
   }
 
@@ -623,7 +627,7 @@ export class GameScene extends Phaser.Scene {
       y = 90;
     } else {
       c.add(
-        txt(this, 0, 20, `${this.endless ? 'Sin límite de olas' : this.totalWaves + ' olas'} · ${this.diff.label} · ${this.maxLives} vidas`, 18, '#ffd54f', true).setOrigin(0.5)
+        txt(this, 0, 20, `${this.endless ? 'Sin límite de olas' : this.totalWaves + ' olas'} · ${this.diff.label} · ${this.maxLives} vidas${this.tracks.length > 1 ? ` · ¡${this.tracks.length} entradas!` : ''}`, 18, '#ffd54f', true).setOrigin(0.5)
       );
       y = 70;
     }
@@ -688,7 +692,8 @@ export class GameScene extends Phaser.Scene {
     this.tweens.add({ targets: t, x: 60, duration: 1200, ease: 'Sine.easeInOut' });
   }
 
-  private spawn(type: string, hpMult: number, dist = 0): Enemy {
+  private spawn(type: string, hpMult: number, dist = 0, track?: PathTrack): Enemy {
+    track ??= this.tracks[this.lane++ % this.tracks.length];
     const def = ENEMIES[type];
     const hp = def.hp * hpMult;
     const art = def.boss ? { key: 'ball_' + type, scale: TS } : ballArt(this, type, def.radius * 2.3 + 5);
@@ -696,8 +701,8 @@ export class GameScene extends Phaser.Scene {
     const shadow = this.add.image(-100, -100, 'bshadow').setScale(((def.radius * 2.2) / 40) * TS * 2, TS * (def.radius / 9));
     this.layerShadows.add(shadow);
     this.layerEnemies.add(sprite);
-    const e: Enemy = { def, hp, maxHp: hp, dist, x: 0, y: 0, slowUntil: 0, slowF: 0, dotUntil: 0, dotDps: 0, spawnT: def.spawn?.every ?? 0, sprite, shadow, alive: true, wob: Math.random() * 6, bs: art.scale, mult: hpMult };
-    this.track.at(dist, e);
+    const e: Enemy = { def, hp, maxHp: hp, dist, x: 0, y: 0, slowUntil: 0, slowF: 0, dotUntil: 0, dotDps: 0, spawnT: def.spawn?.every ?? 0, sprite, shadow, alive: true, wob: Math.random() * 6, bs: art.scale, track, mult: hpMult };
+    track.at(dist, e);
     sprite.setPosition(e.x, e.y);
     this.enemies.push(e);
     return e;
@@ -749,21 +754,21 @@ export class GameScene extends Phaser.Scene {
         e.spawnT -= dt;
         if (e.spawnT <= 0) {
           e.spawnT = e.def.spawn.every;
-          const child = this.spawn(e.def.spawn.id, (e.maxHp / e.def.hp) * 0.5, Math.max(0, e.dist - 10));
+          const child = this.spawn(e.def.spawn.id, (e.maxHp / e.def.hp) * 0.5, Math.max(0, e.dist - 10), e.track);
           child.dist = e.dist;
         }
       }
-      if (e.dist >= this.track.total) {
+      if (e.dist >= e.track.total) {
         this.leak(e);
         continue;
       }
-      this.track.at(e.dist, e);
+      e.track.at(e.dist, e);
       e.wob += dt * (e.def.boss ? 4 : 5 + v / 25);
       const hop = e.def.boss ? Math.abs(Math.sin(e.wob)) * 2 : Math.abs(Math.sin(e.wob)) * (6 + e.def.radius * 0.4);
       e.sprite.setPosition(e.x, e.y - hop);
       e.shadow.setPosition(e.x + 2, e.y + e.def.radius * 0.7).setAlpha(1 - hop / 30);
       if (!e.def.boss) e.sprite.setScale(e.bs * (1 + (hop < 1.5 ? 0.12 : 0)), e.bs * (hop < 1.5 ? 0.86 : 1));
-      if (e.def.boss) e.sprite.setFlipX(this.track.angleAt(e.dist) > Math.PI / 2 || this.track.angleAt(e.dist) < -Math.PI / 2);
+      if (e.def.boss) e.sprite.setFlipX(Math.abs(e.track.angleAt(e.dist)) > Math.PI / 2);
       if (!e.def.boss) e.sprite.setAngle(Math.sin(e.wob * 0.5) * 10);
       if (slowed) e.sprite.setTint(0x9fd8ff);
       else if (e.dotUntil > this.gt) e.sprite.setTint(0xb7ff9f);
@@ -852,8 +857,8 @@ export class GameScene extends Phaser.Scene {
     const inRange = this.enemies.filter((e) => e.alive && (e.x - t.x) ** 2 + (e.y - t.y) ** 2 <= r2);
     if (!inRange.length) return [];
     const key: Record<Targeting, (e: Enemy) => number> = {
-      first: (e) => -e.dist,
-      last: (e) => e.dist,
+      first: (e) => e.track.total - e.dist,
+      last: (e) => e.dist - e.track.total,
       strong: (e) => -e.hp,
       close: (e) => (e.x - t.x) ** 2 + (e.y - t.y) ** 2
     };
@@ -969,7 +974,7 @@ export class GameScene extends Phaser.Scene {
     sfx.pop();
     if (e.def.split) {
       for (let i = 0; i < e.def.split.count; i++) {
-        const c = this.spawn(e.def.split.id, e.maxHp / e.def.hp, Math.max(0, e.dist - i * 14));
+        const c = this.spawn(e.def.split.id, e.maxHp / e.def.hp, Math.max(0, e.dist - i * 14), e.track);
         c.sprite.setPosition(c.x, c.y);
       }
     }
@@ -1052,7 +1057,7 @@ export class GameScene extends Phaser.Scene {
         loop: true,
         callback: () => {
           const f = this.add.image(Phaser.Math.Between(10, MAP_W - 10), Phaser.Math.Between(56, MAP_H - 10), 'glow').setScale(0.18 * TS).setBlendMode(Phaser.BlendModes.ADD);
-          if (this.track.distTo(f.x, f.y) < 60) return void f.destroy();
+          if (distToAny(this.tracks, f.x, f.y) < 60) return void f.destroy();
           this.tweens.add({ targets: f, alpha: 0, scale: 0.05, duration: 240, onComplete: () => f.destroy() });
         }
       });

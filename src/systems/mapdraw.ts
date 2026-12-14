@@ -64,9 +64,16 @@ function courtBox(c: [number, number, boolean]): { x: number; y: number; w: numb
   return { x: cx - w / 2, y: cy - h / 2, w, h };
 }
 
-function clearOf(track: PathTrack, map: MapDef, x: number, y: number, r: number): boolean {
+/** Distancia al recorrido más cercano. */
+export function distToAny(tracks: PathTrack[], x: number, y: number): number {
+  let best = Infinity;
+  for (const t of tracks) best = Math.min(best, t.distTo(x, y));
+  return best;
+}
+
+function clearOf(tracks: PathTrack[], map: MapDef, x: number, y: number, r: number): boolean {
   if (y < 52 + r * 0.5) return false;
-  if (track.distTo(x, y) < PATH_W / 2 + 8 + r) return false;
+  if (distToAny(tracks, x, y) < PATH_W / 2 + 8 + r) return false;
   for (const c of map.courts) {
     const b = courtBox(c);
     if (x > b.x - r && x < b.x + b.w + r && y > b.y - r && y < b.y + b.h + r) return false;
@@ -79,7 +86,7 @@ export function isNight(theme: Theme): boolean {
 }
 
 
-export function drawMap(scene: Phaser.Scene, map: MapDef, theme: Theme, track: PathTrack, seed: string): Phaser.GameObjects.Image {
+export function drawMap(scene: Phaser.Scene, map: MapDef, theme: Theme, tracks: PathTrack[], seed: string): Phaser.GameObjects.Image {
   const key = 'map_bg';
   if (scene.textures.exists(key)) scene.textures.remove(key);
   const tex = scene.textures.createCanvas(key, MAP_W * K, MAP_H * K)!;
@@ -135,7 +142,7 @@ export function drawMap(scene: Phaser.Scene, map: MapDef, theme: Theme, track: P
     const im = img(k);
     const r = Math.max(im.width, im.height) / 4;
     const x = rnd.between(10, MAP_W - 10), y = rnd.between(60, MAP_H - 6);
-    if (!clearOf(track, map, x, y, r * 0.8)) continue;
+    if (!clearOf(tracks, map, x, y, r * 0.8)) continue;
     if (items.some((o) => Math.hypot(o.x - x, o.y - y) < r + 22)) continue;
     items.push({ k, x, y, rot: kind === 'building' || kind === 'board' || kind === 'bench' ? 0 : rnd.realInRange(-0.3, 0.3) });
   }
@@ -143,12 +150,12 @@ export function drawMap(scene: Phaser.Scene, map: MapDef, theme: Theme, track: P
   if (theme.deco === 'stadium') {
     for (let x = 70; x < MAP_W; x += 128) {
       for (const y of [70, MAP_H - 22]) {
-        if (clearOf(track, map, x, y, 34)) items.push({ k: `stand_${rnd.between(0, 2)}`, x, y, rot: 0 });
+        if (clearOf(tracks, map, x, y, 34)) items.push({ k: `stand_${rnd.between(0, 2)}`, x, y, rot: 0 });
       }
     }
     for (let y = 130; y < MAP_H - 40; y += 128) {
       for (const x of [24, MAP_W - 24]) {
-        if (clearOf(track, map, x, y, 34)) items.push({ k: `stand_${rnd.between(0, 2)}`, x, y, rot: Math.PI / 2 });
+        if (clearOf(tracks, map, x, y, 34)) items.push({ k: `stand_${rnd.between(0, 2)}`, x, y, rot: Math.PI / 2 });
       }
     }
   }
@@ -178,7 +185,6 @@ export function drawMap(scene: Phaser.Scene, map: MapDef, theme: Theme, track: P
   }
 
   // pasillo
-  const P = track.pts;
   const line = (w: number, style: string | CanvasPattern, dash: number[] = []) => {
     ctx.lineWidth = w;
     ctx.strokeStyle = style;
@@ -186,8 +192,11 @@ export function drawMap(scene: Phaser.Scene, map: MapDef, theme: Theme, track: P
     ctx.lineJoin = 'round';
     ctx.lineCap = 'butt';
     ctx.beginPath();
-    ctx.moveTo(P[0].x, P[0].y);
-    for (let i = 1; i < P.length; i++) ctx.lineTo(P[i].x, P[i].y);
+    for (const tr of tracks) {
+      const P = tr.pts;
+      ctx.moveTo(P[0].x, P[0].y);
+      for (let i = 1; i < P.length; i++) ctx.lineTo(P[i].x, P[i].y);
+    }
     ctx.stroke();
     ctx.setLineDash([]);
   };
@@ -217,10 +226,13 @@ export function drawMap(scene: Phaser.Scene, map: MapDef, theme: Theme, track: P
   line(PATH_W * 0.5, 'rgba(255,255,255,0.07)');
   line(1.6, 'rgba(255,255,255,0.35)', [10, 14]);
   // flechas de dirección
-  for (let d = 60; d < track.total - 30; d += 90) {
+  const arrows: { x: number; y: number }[] = [];
+  for (const track of tracks) for (let d = 60; d < track.total - 30; d += 90) {
     const o = { x: 0, y: 0 };
     track.at(d, o);
     if (o.x < 0 || o.x > MAP_W || o.y < 0 || o.y > MAP_H) continue;
+    if (arrows.some((a) => Math.hypot(a.x - o.x, a.y - o.y) < 60)) continue;
+    arrows.push(o);
     ctx.save();
     ctx.translate(o.x, o.y);
     ctx.rotate(track.angleAt(d));
@@ -235,8 +247,9 @@ export function drawMap(scene: Phaser.Scene, map: MapDef, theme: Theme, track: P
     ctx.restore();
   }
 
-  // salida: túnel del lanzabolas
-  const s = P[0], s2 = P[1];
+  // salida: túnel del lanzabolas (uno por entrada)
+  for (const tr of tracks) {
+  const s = tr.pts[0], s2 = tr.pts[1];
   const sp = clampIn(s.x, s.y, s2.x, s2.y);
   ctx.save();
   ctx.translate(sp.x, sp.y);
@@ -248,8 +261,10 @@ export function drawMap(scene: Phaser.Scene, map: MapDef, theme: Theme, track: P
     ctx.fillRect(-14, -PATH_W / 2 - 8 + i * ((PATH_W + 16) / 6), 6, (PATH_W + 16) / 6);
   }
   ctx.restore();
+  }
 
   // meta: tu cristal
+  const P = tracks[0].pts;
   const e = P[P.length - 1], e2 = P[P.length - 2];
   const gp = clampIn(e.x, e.y, e2.x, e2.y);
   ctx.save();
