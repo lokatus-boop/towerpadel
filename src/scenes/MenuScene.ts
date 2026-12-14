@@ -4,6 +4,7 @@ import { save, persist, DIFF, Difficulty, rankingPoints, resetProgress } from '.
 import { sfx } from '../systems/audio';
 import { setupCamera, go, TS, RES } from '../systems/view';
 import { cover, ballArt } from '../systems/art';
+import { openCheatPanel } from '../systems/cheats';
 
 export class MenuScene extends Phaser.Scene {
   constructor() {
@@ -53,6 +54,18 @@ export class MenuScene extends Phaser.Scene {
     const ba = ballArt(this, 'normal', 74);
     const logoBall = this.add.image(W / 2 + 222, 62, ba.key).setScale(ba.scale).setAngle(-12);
     this.tweens.add({ targets: logoBall, y: 52, angle: 12, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    // secreto: 7 toques seguidos en la pelota abren el panel de códigos (para móvil)
+    let taps = 0, lastTap = 0;
+    logoBall.setInteractive({ useHandCursor: false }).on('pointerdown', () => {
+      const now = this.time.now;
+      taps = now - lastTap < 600 ? taps + 1 : 1;
+      lastTap = now;
+      this.tweens.add({ targets: logoBall, scale: ba.scale * 1.15, duration: 60, yoyo: true });
+      if (taps >= 7) {
+        taps = 0;
+        openCheatPanel();
+      }
+    });
     this.tweens.add({ targets: [t1, t2], scale: 1.03, duration: 1100, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     const tag = txt(this, W / 2, 224, 'Defiende tu cristal en el circuito mundial', 20, '#ffffff', true).setOrigin(0.5);
     tag.setStroke('#0a1426', 5);
