@@ -1,0 +1,64 @@
+name: Builds (web, Windows, Android)
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with: { name: towerpadel-web, path: dist }
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run dist:win
+      - uses: actions/upload-artifact@v4
+        with:
+          name: towerpadel-windows
+          path: release/*.exe
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+      - run: npm run android:sync
+      - run: chmod +x android/gradlew && cd android && ./gradlew assembleDebug --no-daemon
+      - run: cp android/app/build/outputs/apk/debug/app-debug.apk TowerPadel-debug.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: towerpadel-android, path: TowerPadel-debug.apk }
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [web, windows, android]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: out }
+      - run: cd out/towerpadel-web && zip -r ../../TowerPadel-web.zip .
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            out/towerpadel-windows/*.exe
+            out/towerpadel-android/*.apk
+            TowerPadel-web.zip
