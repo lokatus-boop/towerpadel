@@ -7,6 +7,7 @@ import { PathTrack, drawMap, MAP_W, MAP_H, PATH_W } from '../systems/mapdraw';
 import { Button, txt, panel, hex } from '../systems/ui';
 import { save, persist, DIFF, highestUnlocked, STAR_SHARE } from '../systems/save';
 import { sfx } from '../systems/audio';
+import { setupCamera, go, TS } from '../systems/view';
 
 type Targeting = 'first' | 'last' | 'strong' | 'close';
 const TARGET_LABEL: Record<Targeting, string> = { first: 'Primera', last: 'Última', strong: 'Más fuerte', close: 'Cercana' };
@@ -43,6 +44,7 @@ interface Enemy {
   dotSrc?: Tower;
   spawnT: number;
   sprite: Phaser.GameObjects.Image;
+  shadow: Phaser.GameObjects.Image;
   alive: boolean;
   wob: number;
   mult: number;
@@ -74,6 +76,8 @@ interface Proj {
   tower: Tower;
   chainLeft: number;
   hit: Set<Enemy>;
+  hist: { x: number; y: number }[];
+  crit: boolean;
 }
 
 interface Spawner {
@@ -111,6 +115,11 @@ export class GameScene extends Phaser.Scene {
   private placing: PlayerDef | null = null;
   private selected: Tower | null = null;
   private ghost!: Phaser.GameObjects.Image;
+  private gx = 0;
+  private gy = 0;
+  private trails!: Phaser.GameObjects.Graphics;
+  private layerShadows!: Phaser.GameObjects.Layer;
+  private moneyIcon!: Phaser.GameObjects.Image;
   private overlay!: Phaser.GameObjects.Graphics;
   private bars!: Phaser.GameObjects.Graphics;
   private layerEnemies!: Phaser.GameObjects.Layer;
@@ -164,22 +173,28 @@ export class GameScene extends Phaser.Scene {
   create(): void {
     const map = MAPS[this.t.map];
     this.track = new PathTrack(map.path);
+    setupCamera(this);
+    this.input.enabled = true;
     drawMap(this, map, this.t.theme, this.track, this.t.id);
+    this.ambient();
 
     this.overlay = this.add.graphics();
+    this.layerShadows = this.add.layer();
     this.layerTowers = this.add.layer();
     this.layerEnemies = this.add.layer();
+    this.trails = this.add.graphics().setBlendMode(Phaser.BlendModes.ADD);
     this.layerFx = this.add.layer();
     this.bars = this.add.graphics();
     this.emitter = this.add.particles(0, 0, 'spark', {
-      speed: { min: 40, max: 160 },
-      lifespan: 380,
-      scale: { start: 0.9, end: 0 },
+      speed: { min: 60, max: 220 },
+      lifespan: 420,
+      scale: { start: 0.55, end: 0 },
       alpha: { start: 1, end: 0 },
+      blendMode: Phaser.BlendModes.ADD,
       emitting: false
     });
     this.layerFx.add(this.emitter);
-    this.ghost = this.add.image(0, 0, 'p_tapon').setOrigin(0.5, 0.71).setAlpha(0.7).setVisible(false);
+    this.ghost = this.add.image(0, 0, 'p_tapon').setOrigin(0.5, 0.9).setScale(0.85 * TS).setAlpha(0.75).setVisible(false);
 
     this.buildHud();
     this.buildSidebar();
@@ -190,36 +205,49 @@ export class GameScene extends Phaser.Scene {
   // ---------------------------------------------------------------- HUD / UI
   private buildHud(): void {
     const g = this.add.graphics();
-    g.fillStyle(0x06121f, 0.72);
-    g.fillRect(0, 0, MAP_W, 44);
+    g.fillGradientStyle(0x06121f, 0x06121f, 0x06121f, 0x06121f, 0.9, 0.9, 0.55, 0.55);
+    g.fillRect(0, 0, MAP_W, 46);
+    g.fillStyle(0x9be7ff, 0.25);
+    g.fillRect(0, 46, MAP_W, 2);
+    g.fillStyle(shadeTier(TIER_COLOR[this.t.tier]), 1);
+    g.fillRoundedRect(10, 9, 136, 30, 15);
     g.fillStyle(TIER_COLOR[this.t.tier], 1);
-    g.fillRoundedRect(10, 8, 128, 28, 8);
-    txt(this, 74, 22, TIER_LABEL[this.t.tier], 15, '#0b1a2b', true).setOrigin(0.5).setStroke('#fff', 0);
-    txt(this, 150, 10, `${this.t.city}${this.endless ? ' · Pachanga infinita' : ''}`, 20, '#ffffff', true);
-    this.waveTxt = txt(this, MAP_W - 16, 10, '', 20, '#e6ff3a', true).setOrigin(1, 0);
-    this.roundTxt = txt(this, MAP_W / 2 + 120, 12, '', 17, '#bfe9ff', true).setOrigin(0.5, 0);
+    g.fillRoundedRect(10, 7, 136, 28, 14);
+    g.lineStyle(2, 0x0a1426, 1);
+    g.strokeRoundedRect(10, 7, 136, 30, 15);
+    txt(this, 78, 22, TIER_LABEL[this.t.tier], 17, '#ffffff', true).setOrigin(0.5);
+    txt(this, 158, 9, `${this.t.city}${this.endless ? ' · Pachanga infinita' : ''}`, 24, '#ffffff', true);
+    this.waveTxt = txt(this, MAP_W - 16, 9, '', 22, '#e6ff3a', true).setOrigin(1, 0);
+    this.roundTxt = txt(this, MAP_W / 2 + 150, 11, '', 20, '#bfe9ff', true).setOrigin(0.5, 0);
   }
 
   private buildSidebar(): void {
     const x = SIDE_X;
     const g = this.add.graphics();
-    g.fillGradientStyle(0x0b2440, 0x0b2440, 0x081a30, 0x081a30, 1);
+    g.fillGradientStyle(0x12335e, 0x12335e, 0x071428, 0x071428, 1);
     g.fillRect(x, 0, 240, 720);
-    g.lineStyle(3, 0x9be7ff, 0.4);
-    g.lineBetween(x + 1, 0, x + 1, 720);
-
-    this.add.image(x + 24, 26, 'coin').setScale(1.1);
-    this.moneyTxt = txt(this, x + 42, 12, '', 24, '#ffd54f', true);
-    this.add.image(x + 152, 26, 'heart').setScale(1.1);
-    this.livesTxt = txt(this, x + 170, 12, '', 24, '#ff8a9a', true);
-    txt(this, x + 120, 52, 'Fichajes', 15, '#9be7ff', true).setOrigin(0.5, 0);
+    g.fillStyle(0x0a1426, 1);
+    g.fillRect(x, 0, 4, 720);
+    g.fillStyle(0x9be7ff, 0.35);
+    g.fillRect(x + 4, 0, 2, 720);
+    for (const [px, w] of [[x + 10, 116], [x + 132, 100]] as [number, number][]) {
+      g.fillStyle(0x0a1426, 0.9);
+      g.fillRoundedRect(px, 8, w, 38, 19);
+      g.lineStyle(2, 0x9be7ff, 0.3);
+      g.strokeRoundedRect(px, 8, w, 38, 19);
+    }
+    this.moneyIcon = this.add.image(x + 30, 27, 'coin').setScale(1.15 * TS);
+    this.moneyTxt = txt(this, x + 48, 11, '', 26, '#ffd54f', true);
+    this.add.image(x + 152, 27, 'heart').setScale(1.15 * TS);
+    this.livesTxt = txt(this, x + 170, 11, '', 26, '#ff8a9a', true);
+    txt(this, x + 120, 54, 'FICHAJES', 16, '#9be7ff', true).setOrigin(0.5, 0);
 
     const top = this.endless ? Math.max(highestUnlocked(), this.tIndex) : this.tIndex;
     PLAYERS.forEach((p, i) => {
       const col = i % 2, row = Math.floor(i / 2);
       const bx = x + 62 + col * 116, by = 120 + row * 86;
       const open = top >= p.unlockAt;
-      const btn = new Button(this, bx, by, 110, 80, open ? `${p.cost}` : '', open ? 0x163e69 : 0x1b2633, () => {
+      const btn = new Button(this, bx, by + 6, 110, 80, open ? `${p.cost}` : '', open ? p.look.shirt : 0x232c3a, () => {
         if (!open) {
           this.showLockedInfo(p);
           return;
@@ -227,10 +255,11 @@ export class GameScene extends Phaser.Scene {
         if (this.placing === p) this.cancelPlacing();
         else this.startPlacing(p);
       }, { size: 15 });
-      btn.label.setPosition(14, 28).setColor('#ffd54f');
-      btn.add(this.add.image(-24, 2, (open ? 'p_' : 'sil_') + p.id).setScale(0.95));
-      if (open) btn.add(txt(this, 26, -32, p.name.split(' ')[0], 13, '#ffffff', true).setOrigin(0.5, 0));
-      else btn.add(this.add.image(24, 0, 'lock'));
+      btn.label.setPosition(24, 22).setColor('#ffe57f').setFontSize(17);
+      const coin = this.add.image(-2, 23, 'coin').setScale(0.6 * TS);
+      const face = this.add.image(-26, 4, (open ? 'p_' : 'sil_') + p.id).setScale(0.8 * TS);
+      if (open) btn.addFace(face, coin, txt(this, 22, -34, p.name.split(' ')[0], 15, '#ffffff', true).setOrigin(0.5, 0));
+      else btn.addFace(face, this.add.image(26, 0, 'lock').setScale(TS));
       this.shopBtns.push({ def: p, btn, open });
     });
 
@@ -357,25 +386,24 @@ export class GameScene extends Phaser.Scene {
   // ---------------------------------------------------------------- Entrada
   private bindInput(): void {
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
-      if (this.placing && p.x < MAP_W) {
-        this.ghost.setPosition(p.x, p.y).setVisible(true);
-      }
+      if (this.placing && p.worldX < MAP_W) this.moveGhost(p.worldX, p.worldY);
     });
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
       sfx.unlock();
       if (this.modal || this.over) return;
-      if (p.x >= MAP_W) return;
+      const px = p.worldX, py = p.worldY;
+      if (px >= MAP_W) return;
       if (p.rightButtonDown()) {
         this.cancelPlacing();
         this.select(null);
         return;
       }
       if (this.placing) {
-        this.ghost.setPosition(p.x, p.y).setVisible(true);
-        if (this.canPlace(p.x, p.y)) this.place(this.placing, p.x, p.y);
+        this.moveGhost(px, py);
+        if (this.canPlace(px, py)) this.place(this.placing, px, py);
         return;
       }
-      const tw = this.towers.find((t) => Phaser.Math.Distance.Between(t.x, t.y, p.x, p.y) < 26);
+      const tw = this.towers.find((t) => Phaser.Math.Distance.Between(t.x, t.y, px, py) < 28);
       this.select(tw ?? null);
     });
     this.input.mouse?.disableContextMenu();
@@ -385,6 +413,12 @@ export class GameScene extends Phaser.Scene {
       else this.openPause();
     });
     this.input.keyboard?.on('keydown-SPACE', () => this.callWave());
+  }
+
+  private moveGhost(x: number, y: number): void {
+    this.gx = x;
+    this.gy = y;
+    this.ghost.setPosition(x, y + 18).setVisible(true);
   }
 
   private startPlacing(p: PlayerDef): void {
@@ -412,8 +446,8 @@ export class GameScene extends Phaser.Scene {
   private place(p: PlayerDef, x: number, y: number): void {
     if (this.money < p.cost) return;
     this.money -= p.cost;
-    const sprite = this.add.image(x, y - 14, 'p_' + p.id);
-    const racket = this.add.image(x + 15, y - 6, 'r_' + p.id).setOrigin(0.5, 0.9).setAngle(20);
+    const sprite = this.add.image(x, y + 18, 'p_' + p.id).setOrigin(0.5, 0.9);
+    const racket = this.add.image(x + 18, y - 5, 'r_' + p.id).setOrigin(0.5, 0.9).setAngle(20).setScale(0.85 * TS);
     const pips = this.add.graphics();
     this.layerTowers.add([sprite, racket, pips]);
     const tw: Tower = { def: p, x, y, levels: [0, 0], invested: p.cost, cd: 0.3, stats: this.calcStats(p, [0, 0]), auraMult: 1, target: 'first', sprite, racket, pips, kills: 0 };
@@ -421,8 +455,9 @@ export class GameScene extends Phaser.Scene {
     sprite.setDepth(y);
     racket.setDepth(y + 1);
     pips.setDepth(y + 2);
-    sprite.setScale(0.2);
-    this.tweens.add({ targets: sprite, scale: 1, duration: 260, ease: 'Back.easeOut' });
+    sprite.setScale(0.2 * TS);
+    this.tweens.add({ targets: sprite, scale: 0.85 * TS, duration: 300, ease: 'Back.easeOut', onComplete: () => this.idle(tw) });
+    this.dust(x, y + 18);
     sfx.build();
     // seguir colocando si se pulsa Mayús; si no, seleccionar la torre nueva
     const shift = this.input.keyboard?.addKey('SHIFT').isDown;
@@ -485,8 +520,13 @@ export class GameScene extends Phaser.Scene {
     sfx.build();
     this.floatText(tw.x, tw.y - 44, `¡${SHOT_INFO[next.id].name}!`, '#e6ff3a', 18);
     this.tweens.killTweensOf(tw.sprite);
-    tw.sprite.setScale(1);
-    this.tweens.add({ targets: tw.sprite, scale: 1.18, duration: 120, yoyo: true });
+    tw.sprite.setScale(0.85 * TS);
+    this.tweens.add({ targets: tw.sprite, scale: 1.05 * TS, duration: 130, yoyo: true, onComplete: () => this.idle(tw) });
+    this.emitter.setParticleTint(0xffd54f);
+    this.emitter.explode(18, tw.x, tw.y - 10);
+    const ring = this.add.image(tw.x, tw.y + 10, 'ring').setScale(0.2 * TS).setTint(0xffd54f).setBlendMode(Phaser.BlendModes.ADD);
+    this.layerFx.add(ring);
+    this.tweens.add({ targets: ring, scale: 1.4 * TS, alpha: 0, duration: 450, onComplete: () => ring.destroy() });
     this.showTowerInfo(tw);
   }
 
@@ -497,10 +537,10 @@ export class GameScene extends Phaser.Scene {
     if (!total) return;
     const w = total * 8;
     g.fillStyle(0x06121f, 0.75);
-    g.fillRoundedRect(tw.x - w / 2 - 3, tw.y + 20, w + 6, 9, 4);
+    g.fillRoundedRect(tw.x - w / 2 - 3, tw.y + 24, w + 6, 9, 4);
     for (let i = 0; i < total; i++) {
       g.fillStyle(i < tw.levels[0] ? 0x42a5f5 : 0xce93d8, 1);
-      g.fillCircle(tw.x - w / 2 + 4 + i * 8, tw.y + 24.5, 3);
+      g.fillCircle(tw.x - w / 2 + 4 + i * 8, tw.y + 28.5, 3);
     }
   }
 
@@ -519,12 +559,12 @@ export class GameScene extends Phaser.Scene {
     const c = this.add.container(MAP_W / 2, 360);
     const w = 640, h = 220;
     c.add(panel(this, -w / 2, -h / 2, w, h, 0x0b2440, 0.94));
-    c.add(txt(this, 0, -80, `${TIER_LABEL[this.t.tier]} · ${this.t.city}`, 34, hex(TIER_COLOR[this.t.tier]), true).setOrigin(0.5));
+    c.add(txt(this, 0, -80, this.t.city === TIER_LABEL[this.t.tier] || this.t.tier === 'Finals' ? this.t.city : `${TIER_LABEL[this.t.tier]} · ${this.t.city}`, 34, hex(TIER_COLOR[this.t.tier]), true).setOrigin(0.5));
     c.add(txt(this, 0, -36, this.endless ? 'Pachanga infinita: ¿cuántas rondas aguantas?' : this.t.blurb, 17, '#d7ecff').setOrigin(0.5).setWordWrapWidth(580).setAlign('center'));
     const newP = PLAYERS.find((p) => p.unlockAt === this.tIndex && this.tIndex > 0);
     let y = 10;
     if (newP && !this.endless) {
-      c.add(this.add.image(-200, 40, 'p_' + newP.id).setScale(1.3));
+      c.add(this.add.image(-210, 60, 'p_' + newP.id).setScale(1.1 * TS).setOrigin(0.5, 0.9));
       c.add(txt(this, -160, 22, `¡Nuevo fichaje: ${newP.name}!`, 18, '#e6ff3a', true));
       c.add(txt(this, -160, 48, newP.role, 14, '#ffd54f'));
       y = 90;
@@ -559,16 +599,34 @@ export class GameScene extends Phaser.Scene {
   }
 
   private banner(s: string): void {
-    const t = txt(this, MAP_W / 2, 300, s, 56, '#e6ff3a', true).setOrigin(0.5).setAlpha(0).setScale(0.5);
-    this.tweens.add({ targets: t, alpha: 1, scale: 1, duration: 250, ease: 'Back.easeOut', hold: 600, yoyo: true, onComplete: () => t.destroy() });
+    const c = this.add.container(MAP_W / 2, 300).setDepth(50);
+    const g = this.add.graphics();
+    const final = s.includes('FINAL') || s.includes('JEFE');
+    g.fillStyle(0x000000, 0.35);
+    g.fillRect(-MAP_W / 2, -44, MAP_W, 96);
+    g.fillStyle(final ? 0xc62828 : 0x0d47a1, 0.92);
+    g.fillRect(-MAP_W / 2, -40, MAP_W, 80);
+    g.fillStyle(0xffffff, 0.12);
+    g.fillRect(-MAP_W / 2, -40, MAP_W, 26);
+    g.fillStyle(final ? 0xffd54f : 0xe6ff3a, 1);
+    g.fillRect(-MAP_W / 2, -44, MAP_W, 4);
+    g.fillRect(-MAP_W / 2, 40, MAP_W, 4);
+    const t = txt(this, 0, 0, s, 60, final ? '#ffd54f' : '#e6ff3a', true).setOrigin(0.5);
+    c.add([g, t]);
+    c.setScale(1, 0).setAlpha(0);
+    this.tweens.add({ targets: c, scaleY: 1, alpha: 1, duration: 220, ease: 'Back.easeOut', hold: 750, yoyo: true, onComplete: () => c.destroy() });
+    t.setX(-60);
+    this.tweens.add({ targets: t, x: 60, duration: 1200, ease: 'Sine.easeInOut' });
   }
 
   private spawn(type: string, hpMult: number, dist = 0): Enemy {
     const def = ENEMIES[type];
     const hp = def.hp * hpMult;
-    const sprite = this.add.image(-100, -100, 'ball_' + type);
+    const sprite = this.add.image(-100, -100, 'ball_' + type).setScale(TS);
+    const shadow = this.add.image(-100, -100, 'bshadow').setScale(((def.radius * 2.2) / 40) * TS * 2, TS * (def.radius / 9));
+    this.layerShadows.add(shadow);
     this.layerEnemies.add(sprite);
-    const e: Enemy = { def, hp, maxHp: hp, dist, x: 0, y: 0, slowUntil: 0, slowF: 0, dotUntil: 0, dotDps: 0, spawnT: def.spawn?.every ?? 0, sprite, alive: true, wob: Math.random() * 6, mult: hpMult };
+    const e: Enemy = { def, hp, maxHp: hp, dist, x: 0, y: 0, slowUntil: 0, slowF: 0, dotUntil: 0, dotDps: 0, spawnT: def.spawn?.every ?? 0, sprite, shadow, alive: true, wob: Math.random() * 6, mult: hpMult };
     this.track.at(dist, e);
     sprite.setPosition(e.x, e.y);
     this.enemies.push(e);
@@ -630,9 +688,12 @@ export class GameScene extends Phaser.Scene {
         continue;
       }
       this.track.at(e.dist, e);
-      e.wob += dt * 8;
-      const bob = e.def.boss ? 0 : Math.sin(e.wob) * 1.5;
-      e.sprite.setPosition(e.x, e.y + bob);
+      e.wob += dt * (e.def.boss ? 4 : 5 + v / 25);
+      const hop = e.def.boss ? Math.abs(Math.sin(e.wob)) * 2 : Math.abs(Math.sin(e.wob)) * (6 + e.def.radius * 0.4);
+      e.sprite.setPosition(e.x, e.y - hop);
+      e.shadow.setPosition(e.x + 2, e.y + e.def.radius * 0.7).setAlpha(1 - hop / 30);
+      if (!e.def.boss) e.sprite.setScale(TS * (1 + (hop < 1.5 ? 0.12 : 0)), TS * (hop < 1.5 ? 0.86 : 1));
+      if (e.def.boss) e.sprite.setFlipX(this.track.angleAt(e.dist) > Math.PI / 2 || this.track.angleAt(e.dist) < -Math.PI / 2);
       if (!e.def.boss) e.sprite.rotation += (v * dt) / e.def.radius;
       if (slowed) e.sprite.setTint(0x9fd8ff);
       else if (e.dotUntil > this.gt) e.sprite.setTint(0xb7ff9f);
@@ -662,7 +723,7 @@ export class GameScene extends Phaser.Scene {
       for (const e of targets) this.fire(t, e);
       const dir = targets[0].x < t.x ? -1 : 1;
       t.sprite.setFlipX(dir < 0);
-      t.racket.setX(t.x + 15 * dir).setFlipX(dir < 0);
+      t.racket.setX(t.x + 18 * dir).setFlipX(dir < 0);
       this.tweens.add({ targets: t.racket, angle: { from: -60 * dir, to: 40 * dir }, duration: 120, ease: 'Quad.easeOut' });
       sfx.pock();
     }
@@ -680,6 +741,8 @@ export class GameScene extends Phaser.Scene {
         p.sprite.setPosition(p.tx, p.ty);
         this.impact(p);
       } else {
+        p.hist.unshift({ x: p.sprite.x, y: p.sprite.y });
+        if (p.hist.length > 7) p.hist.pop();
         p.sprite.x += (dx / d) * stepLen;
         p.sprite.y += (dy / d) * stepLen;
         p.sprite.rotation += dt * 20;
@@ -729,11 +792,11 @@ export class GameScene extends Phaser.Scene {
   }
 
   private fire(t: Tower, e: Enemy): void {
-    const sprite = this.add.image(t.racket.x, t.y - 22, 'proj');
+    const sprite = this.add.image(t.racket.x, t.y - 24, 'proj').setScale(TS * (t.def.dmg > 30 ? 1.3 : 1));
     this.layerFx.add(sprite);
     const crit = Math.random() < t.stats.crit;
-    if (crit) sprite.setTint(0xff5252).setScale(1.4);
-    this.projs.push({ sprite, target: e, tx: e.x, ty: e.y, speed: t.def.projSpeed, dmg: t.stats.dmg * (crit ? 2 : 1), tower: t, chainLeft: t.stats.chain, hit: new Set() });
+    if (crit) sprite.setTint(0xff8a80).setScale(1.5 * TS);
+    this.projs.push({ sprite, target: e, tx: e.x, ty: e.y, speed: t.def.projSpeed, dmg: t.stats.dmg * (crit ? 2 : 1), tower: t, chainLeft: t.stats.chain, hit: new Set(), hist: [], crit });
   }
 
   private impact(p: Proj): void {
@@ -741,15 +804,22 @@ export class GameScene extends Phaser.Scene {
     const e = p.target && p.target.alive ? p.target : null;
     if (e) {
       p.hit.add(e);
+      const pop = this.add.image(p.tx, p.ty, 'ring').setScale(0.12 * TS).setBlendMode(Phaser.BlendModes.ADD).setTint(p.crit ? 0xff8a80 : 0xf4ff81);
+      this.layerFx.add(pop);
+      this.tweens.add({ targets: pop, scale: (p.crit ? 0.8 : 0.45) * TS, alpha: 0, duration: 200, onComplete: () => pop.destroy() });
+      if (p.crit) this.floatText(p.tx, p.ty - 16, '¡CRÍTICO!', '#ff8a80', 15);
+      sfx.hit();
       this.damage(e, p.dmg, p.tower);
       if (e.alive) this.applyEffects(e, p.tower);
     }
     if (s.splash > 0) {
-      this.emitter.setParticleTint(0xffe082);
-      this.emitter.explode(8, p.tx, p.ty);
-      const ring = this.add.circle(p.tx, p.ty, s.splash, 0xfff59d, 0.25);
-      this.layerFx.add(ring);
-      this.tweens.add({ targets: ring, alpha: 0, scale: 1.2, duration: 220, onComplete: () => ring.destroy() });
+      this.emitter.setParticleTint(0xffcc80);
+      this.emitter.explode(14, p.tx, p.ty);
+      const ring = this.add.image(p.tx, p.ty, 'ring').setScale(0.2 * TS).setTint(0xffb74d).setBlendMode(Phaser.BlendModes.ADD);
+      const glow = this.add.image(p.tx, p.ty, 'glow').setScale(((s.splash * 2) / 64) * TS * 2).setTint(0xff9800).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.6);
+      this.layerFx.add([glow, ring]);
+      this.tweens.add({ targets: ring, scale: ((s.splash * 2) / 58) * TS * 2, alpha: 0, duration: 280, onComplete: () => ring.destroy() });
+      this.tweens.add({ targets: glow, alpha: 0, duration: 300, onComplete: () => glow.destroy() });
       for (const o of this.enemies) {
         if (o === e || !o.alive) continue;
         if ((o.x - p.tx) ** 2 + (o.y - p.ty) ** 2 <= s.splash * s.splash) {
@@ -794,7 +864,12 @@ export class GameScene extends Phaser.Scene {
       e.dotUntil = this.gt + 3;
       e.dotSrc = t;
     }
+    if (s.slow > 0 && Math.random() < 0.5) this.puff(e.x, e.y, 'flake', 0x80d8ff);
+    if (s.dot > 0 && Math.random() < 0.5) this.puff(e.x, e.y, 'bubble', 0xffffff);
     if (s.knock > 0 && resist < 1) {
+      const w = this.add.image(e.x, e.y, 'ring').setScale(0.3 * TS, 0.15 * TS).setTint(0x80deea).setBlendMode(Phaser.BlendModes.ADD);
+      this.layerFx.add(w);
+      this.tweens.add({ targets: w, scaleX: 0.9 * TS, alpha: 0, duration: 260, onComplete: () => w.destroy() });
       e.dist = Math.max(0, e.dist - s.knock * (1 - resist) * (0.5 + Math.random() * 0.5));
     }
   }
@@ -816,8 +891,11 @@ export class GameScene extends Phaser.Scene {
       if (t.stats.money) this.floatText(e.x, e.y - 12, `+${reward}`, '#ffd54f', 13);
     }
     this.emitter.setParticleTint(e.def.boss ? 0xff7043 : 0xe6ff3a);
-    this.emitter.explode(e.def.boss ? 40 : 10, e.x, e.y);
+    this.emitter.explode(e.def.boss ? 60 : 12, e.x, e.y);
+    this.confetti(e.x, e.y, e.def.boss ? 40 : e.def.radius > 11 ? 8 : 4);
+    if (Math.random() < 0.35 || e.def.boss) this.coinFly(e.x, e.y);
     e.sprite.destroy();
+    e.shadow.destroy();
     sfx.pop();
     if (e.def.split) {
       for (let i = 0; i < e.def.split.count; i++) {
@@ -835,13 +913,85 @@ export class GameScene extends Phaser.Scene {
   private leak(e: Enemy): void {
     e.alive = false;
     e.sprite.destroy();
+    e.shadow.destroy();
     this.lives -= e.def.lives;
+    const cr = this.add.image(e.x, e.y, 'crack').setScale(0.9 * TS).setAngle(Math.random() * 360).setDepth(40);
+    this.tweens.add({ targets: cr, alpha: 0, delay: 600, duration: 900, onComplete: () => cr.destroy() });
     sfx.glass();
     this.cameras.main.shake(150, 0.006);
-    const flash = this.add.rectangle(MAP_W / 2, MAP_H / 2, MAP_W, MAP_H, 0xff1744, 0.18);
+    const flash = this.add.rectangle(MAP_W / 2, MAP_H / 2, MAP_W, MAP_H, 0xff1744, 0.22).setDepth(45);
     this.tweens.add({ targets: flash, alpha: 0, duration: 300, onComplete: () => flash.destroy() });
     this.refreshHud();
     if (this.lives <= 0) this.defeat();
+  }
+
+  private idle(tw: Tower): void {
+    if (!tw.sprite.active) return;
+    this.tweens.add({ targets: tw.sprite, scaleY: 0.88 * TS, duration: 700 + Math.random() * 300, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+  }
+
+  private dust(x: number, y: number): void {
+    for (let i = 0; i < 8; i++) {
+      const d = this.add.image(x, y, 'glow').setScale(0.25 * TS).setTint(0xd7ccc8).setAlpha(0.7);
+      this.layerFx.add(d);
+      const a = (i / 8) * Math.PI * 2;
+      this.tweens.add({ targets: d, x: x + Math.cos(a) * 30, y: y + Math.sin(a) * 12, alpha: 0, scale: 0.5 * TS, duration: 450, onComplete: () => d.destroy() });
+    }
+  }
+
+  private puff(x: number, y: number, key: string, tint: number): void {
+    const b = this.add.image(x + Phaser.Math.Between(-8, 8), y, key).setScale(TS).setTint(tint);
+    this.layerFx.add(b);
+    this.tweens.add({ targets: b, y: y - 26, alpha: 0, angle: 90, duration: 600, onComplete: () => b.destroy() });
+  }
+
+  private confetti(x: number, y: number, n: number): void {
+    const cols = [0xff5252, 0xffd740, 0x40c4ff, 0x69f0ae, 0xff80ab, 0xffffff];
+    for (let i = 0; i < n; i++) {
+      const c = this.add.image(x, y, 'confetti').setScale(TS).setTint(Phaser.Utils.Array.GetRandom(cols)).setAngle(Math.random() * 360);
+      this.layerFx.add(c);
+      const a = Math.random() * Math.PI * 2, r = 20 + Math.random() * 40;
+      this.tweens.add({ targets: c, x: x + Math.cos(a) * r, y: y + Math.sin(a) * r + 20, angle: c.angle + 360, alpha: 0, duration: 600 + Math.random() * 300, ease: 'Quad.easeOut', onComplete: () => c.destroy() });
+    }
+  }
+
+  private coinFly(x: number, y: number): void {
+    const c = this.add.image(x, y, 'coin').setScale(0.7 * TS).setDepth(60);
+    this.tweens.add({
+      targets: c,
+      x: this.moneyIcon.x,
+      y: this.moneyIcon.y,
+      scale: 0.9 * TS,
+      duration: 650,
+      ease: 'Cubic.easeIn',
+      onComplete: () => {
+        c.destroy();
+        this.tweens.killTweensOf(this.moneyIcon);
+        this.moneyIcon.setScale(1.15 * TS);
+        this.tweens.add({ targets: this.moneyIcon, scale: 1.45 * TS, duration: 80, yoyo: true });
+      }
+    });
+  }
+
+  private ambient(): void {
+    // sombras de nubes en exteriores de día; destellos de flashes en estadios
+    const th = this.t.theme;
+    if (th.deco === 'stadium') {
+      this.time.addEvent({
+        delay: 220,
+        loop: true,
+        callback: () => {
+          const f = this.add.image(Phaser.Math.Between(10, MAP_W - 10), Phaser.Math.Between(56, MAP_H - 10), 'glow').setScale(0.18 * TS).setBlendMode(Phaser.BlendModes.ADD);
+          if (this.track.distTo(f.x, f.y) < 60) return void f.destroy();
+          this.tweens.add({ targets: f, alpha: 0, scale: 0.05, duration: 240, onComplete: () => f.destroy() });
+        }
+      });
+    } else {
+      for (let i = 0; i < 3; i++) {
+        const cl = this.add.image(Phaser.Math.Between(0, MAP_W), Phaser.Math.Between(100, 600), 'glow').setScale(9 * TS, 5 * TS).setTint(0x000000).setAlpha(0.1).setDepth(30);
+        this.tweens.add({ targets: cl, x: cl.x + 1400, duration: 70000 + i * 15000, repeat: -1, onRepeat: () => (cl.x = -300) });
+      }
+    }
   }
 
   private floatText(x: number, y: number, s: string, color: string, size: number): void {
@@ -860,12 +1010,12 @@ export class GameScene extends Phaser.Scene {
       g.strokeCircle(t.x, t.y, t.stats.range);
     }
     if (this.placing && this.ghost.visible) {
-      const ok = this.canPlace(this.ghost.x, this.ghost.y) && this.money >= this.placing.cost;
+      const ok = this.canPlace(this.gx, this.gy) && this.money >= this.placing.cost;
       const r = this.placing.range;
       g.fillStyle(ok ? 0x76ff03 : 0xff1744, 0.16);
-      g.fillCircle(this.ghost.x, this.ghost.y, r);
+      g.fillCircle(this.gx, this.gy, r);
       g.lineStyle(2, ok ? 0x76ff03 : 0xff1744, 0.8);
-      g.strokeCircle(this.ghost.x, this.ghost.y, r);
+      g.strokeCircle(this.gx, this.gy, r);
       this.ghost.setTint(ok ? 0xffffff : 0xff8080);
     }
     for (const t of this.towers) {
@@ -877,6 +1027,14 @@ export class GameScene extends Phaser.Scene {
   }
 
   private drawBars(): void {
+    const tg = this.trails;
+    tg.clear();
+    for (const p of this.projs) {
+      p.hist.forEach((h, i) => {
+        tg.fillStyle(p.crit ? 0xff5252 : 0xeeff41, 0.35 * (1 - i / 7));
+        tg.fillCircle(h.x, h.y, (p.crit ? 6 : 4.5) * (1 - i / 9));
+      });
+    }
     const g = this.bars;
     g.clear();
     for (const e of this.enemies) {
@@ -908,7 +1066,7 @@ export class GameScene extends Phaser.Scene {
     c.add(txt(this, 640, 230, 'Tiempo muerto', 34, '#e6ff3a', true).setOrigin(0.5));
     c.add(new Button(this, 640, 300, 280, 54, 'Seguir jugando', 0x2e7d32, () => this.closeModal(), { size: 20 }));
     c.add(new Button(this, 640, 368, 280, 54, 'Reiniciar torneo', 0xf57c00, () => this.scene.restart({ tIndex: this.tIndex, endless: this.endless }), { size: 20 }));
-    c.add(new Button(this, 640, 436, 280, 54, 'Abandonar', 0x8e2b2b, () => this.scene.start('Circuit', { endless: this.endless }), { size: 20 }));
+    c.add(new Button(this, 640, 436, 280, 54, 'Abandonar', 0x8e2b2b, () => go(this, 'Circuit', { endless: this.endless }), { size: 20 }));
   }
 
   private closeModal(): void {
@@ -932,17 +1090,17 @@ export class GameScene extends Phaser.Scene {
     for (let i = 0; i < 3; i++) {
       const st = this.add.image(580 + i * 60, 324, 'star').setScale(0).setAlpha(i < stars ? 1 : 0.2);
       c.add(st);
-      this.tweens.add({ targets: st, scale: 1.5, duration: 300, delay: 200 + i * 180, ease: 'Back.easeOut' });
+      this.tweens.add({ targets: st, scale: 1.5 * TS, duration: 300, delay: 200 + i * 180, ease: 'Back.easeOut' });
     }
     const pts = Math.round(TIER_POINTS[this.t.tier] * STAR_SHARE[stars]);
     c.add(txt(this, 640, 372, `+${pts} puntos de ranking · ${this.lives}/${this.maxLives} vidas`, 17, '#ffd54f', true).setOrigin(0.5));
     const nextI = this.tIndex + 1;
     if (nextI < TOURNAMENTS.length) {
-      c.add(new Button(this, 520, 450, 220, 54, 'Siguiente torneo', 0x2e7d32, () => this.scene.start('Game', { tIndex: nextI, endless: false }), { size: 18 }));
-      c.add(new Button(this, 760, 450, 220, 54, 'Circuito', 0x1565c0, () => this.scene.start('Circuit', { endless: false }), { size: 18 }));
+      c.add(new Button(this, 520, 450, 220, 54, 'Siguiente torneo', 0x2e7d32, () => go(this, 'Game', { tIndex: nextI, endless: false }), { size: 18 }));
+      c.add(new Button(this, 760, 450, 220, 54, 'Circuito', 0x1565c0, () => go(this, 'Circuit', { endless: false }), { size: 18 }));
     } else {
       c.add(txt(this, 640, 410, '¡Has completado el circuito mundial! Eres el número 1.', 17, '#9cff8f', true).setOrigin(0.5));
-      c.add(new Button(this, 640, 460, 240, 50, 'Circuito', 0x1565c0, () => this.scene.start('Circuit', { endless: false }), { size: 18 }));
+      c.add(new Button(this, 640, 460, 240, 50, 'Circuito', 0x1565c0, () => go(this, 'Circuit', { endless: false }), { size: 18 }));
     }
   }
 
@@ -965,6 +1123,10 @@ export class GameScene extends Phaser.Scene {
       c.add(txt(this, 640, 336, 'Consejo: mezcla jugadores de freno, área y remate.', 15, '#9be7ff').setOrigin(0.5));
     }
     c.add(new Button(this, 525, 420, 210, 54, 'Revancha', 0xf57c00, () => this.scene.restart({ tIndex: this.tIndex, endless: this.endless }), { size: 20 }));
-    c.add(new Button(this, 755, 420, 210, 54, 'Circuito', 0x1565c0, () => this.scene.start('Circuit', { endless: this.endless }), { size: 20 }));
+    c.add(new Button(this, 755, 420, 210, 54, 'Circuito', 0x1565c0, () => go(this, 'Circuit', { endless: this.endless }), { size: 20 }));
   }
+}
+
+function shadeTier(c: number): number {
+  return ((((c >> 16) & 255) * 0.6) << 16) | ((((c >> 8) & 255) * 0.6) << 8) | ((c & 255) * 0.6);
 }
