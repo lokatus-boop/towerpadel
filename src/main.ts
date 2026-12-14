@@ -28,8 +28,31 @@ async function start(): Promise<void> {
     scene: [BootScene, MenuScene, CircuitScene, GalleryScene, GameScene]
   });
   installCheats(game);
+  setupMobile(game);
   // acceso para pruebas automáticas
   (window as unknown as { __game: Phaser.Game }).__game = game;
+}
+
+/** En el navegador del móvil: pantalla completa y horizontal al primer toque. */
+function setupMobile(game: Phaser.Game): void {
+  const refit = () => setTimeout(() => game.scale.refresh(), 120);
+  window.addEventListener('resize', refit);
+  window.addEventListener('orientationchange', refit);
+  document.addEventListener('fullscreenchange', refit);
+  const native = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.();
+  const touch = matchMedia('(pointer: coarse)').matches;
+  if (native || !touch || !document.documentElement.requestFullscreen) return;
+  const goFull = () => {
+    if (document.fullscreenElement) return;
+    document.documentElement
+      .requestFullscreen({ navigationUI: 'hide' })
+      .then(() => (screen.orientation as unknown as { lock?: (o: string) => Promise<void> }).lock?.('landscape'))
+      .catch(() => {
+        /* el navegador no lo permite: seguimos en ventana */
+      });
+  };
+  // cada toque vuelve a pedirla si el jugador salió de pantalla completa
+  window.addEventListener('pointerup', goFull);
 }
 
 void start();
