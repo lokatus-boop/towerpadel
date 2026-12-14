@@ -5,7 +5,7 @@ import { ENEMIES, EnemyDef } from '../data/enemies';
 import { TOURNAMENTS, MAPS, Tournament, TIER_LABEL, TIER_COLOR, TIER_POINTS, Wave, makeWave, makeEndlessWave, waveLabel } from '../data/tournaments';
 import { PathTrack, drawMap, distToAny, MAP_W, MAP_H, PATH_W } from '../systems/mapdraw';
 import { Button, txt, panel, hex } from '../systems/ui';
-import { save, persist, DIFF, highestUnlocked, STAR_SHARE } from '../systems/save';
+import { save, persist, DIFF, highestUnlocked, playersTop, STAR_SHARE } from '../systems/save';
 import { sfx } from '../systems/audio';
 import { setupCamera, go, TS } from '../systems/view';
 import { cover, ballArt } from '../systems/art';
@@ -250,7 +250,7 @@ export class GameScene extends Phaser.Scene {
     this.livesTxt = txt(this, x + 170, 11, '', 26, '#ff8a9a', true);
     txt(this, x + 120, 52, 'FICHAJES', 17, '#9be7ff', true).setOrigin(0.5, 0);
 
-    const top = this.endless ? Math.max(highestUnlocked(), this.tIndex) : this.tIndex;
+    const top = save.cheats.jugadores ? playersTop() : this.endless ? Math.max(highestUnlocked(), this.tIndex) : this.tIndex;
     PLAYERS.forEach((p, i) => {
       const col = i % 2, row = Math.floor(i / 2);
       const CW = 112, CH = 94;
@@ -398,7 +398,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   private refreshHud(): void {
-    this.moneyTxt.setText(`${this.money}`);
+    if (save.cheats.pasta) this.money = Math.max(this.money, 999999);
+    this.moneyTxt.setText(save.cheats.pasta ? '∞' : `${this.money}`);
     this.livesTxt.setText(`${Math.max(0, this.lives)}`);
     const tot = this.endless ? '∞' : `${this.totalWaves}`;
     this.waveTxt.setText(`Ola ${Math.max(1, this.wave)}/${tot}`);

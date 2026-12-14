@@ -8,15 +8,20 @@ export interface SaveData {
   endlessBest: Record<string, number>;
   difficulty: Difficulty;
   sound: boolean;
+  cheats: { torneos: boolean; jugadores: boolean; pasta: boolean };
 }
 
 const KEY = 'towerpadel-save-v1';
 
 function load(): SaveData {
-  const def: SaveData = { stars: {}, endlessBest: {}, difficulty: 'pro', sound: true };
+  const def: SaveData = { stars: {}, endlessBest: {}, difficulty: 'pro', sound: true, cheats: { torneos: false, jugadores: false, pasta: false } };
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return { ...def, ...JSON.parse(raw) };
+    if (raw) {
+      const d = { ...def, ...JSON.parse(raw) };
+      d.cheats = { ...def.cheats, ...d.cheats };
+      return d;
+    }
   } catch {
     /* almacenamiento no disponible */
   }
@@ -36,11 +41,12 @@ export function persist(): void {
 export function resetProgress(): void {
   save.stars = {};
   save.endlessBest = {};
+  save.cheats = { torneos: false, jugadores: false, pasta: false };
   persist();
 }
 
 export function isUnlocked(index: number): boolean {
-  if (index <= 0) return true;
+  if (index <= 0 || save.cheats.torneos) return true;
   return (save.stars[TOURNAMENTS[index - 1].id] ?? 0) > 0;
 }
 
@@ -63,3 +69,8 @@ export const DIFF = {
   pro: { label: 'Profesional', hp: 1, money: 1, lives: 20 },
   leyenda: { label: 'Leyenda', hp: 1.35, money: 0.9, lives: 10 }
 } as const;
+
+/** Hasta qué torneo están fichables los jugadores (el truco los abre todos). */
+export function playersTop(): number {
+  return save.cheats.jugadores ? Infinity : highestUnlocked();
+}

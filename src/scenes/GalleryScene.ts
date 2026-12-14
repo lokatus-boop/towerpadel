@@ -6,7 +6,7 @@ import { PLAYERS, PlayerDef } from '../data/players';
 import { SHOT_INFO, describeFx } from '../data/shots';
 import { ENEMIES } from '../data/enemies';
 import { TOURNAMENTS, TIER_LABEL } from '../data/tournaments';
-import { highestUnlocked } from '../systems/save';
+import { playersTop } from '../systems/save';
 
 export class GalleryScene extends Phaser.Scene {
   private detail!: Phaser.GameObjects.Container;
@@ -23,7 +23,7 @@ export class GalleryScene extends Phaser.Scene {
     new Button(this, 90, 36, 140, 44, '← Menú', 0x37474f, () => go(this, 'Menu'), { size: 17 });
 
     panel(this, 20, 80, 300, 620);
-    const top = highestUnlocked();
+    const top = playersTop();
     PLAYERS.forEach((p, i) => {
       const y = 112 + i * 66;
       const open = top >= p.unlockAt;
@@ -54,7 +54,7 @@ export class GalleryScene extends Phaser.Scene {
   private showPlayer(p: PlayerDef): void {
     this.clear();
     const d = this.detail;
-    const open = highestUnlocked() >= p.unlockAt;
+    const open = playersTop() >= p.unlockAt;
     const pt = this.add.image(470, 318, 'pt_' + p.id).setOrigin(0.5, 1);
     pt.setScale(Math.min(240 / pt.width, 220 / pt.height));
     if (!open) pt.setTint(0x111722);

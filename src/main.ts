@@ -8,6 +8,7 @@ import { CircuitScene } from './scenes/CircuitScene';
 import { GalleryScene } from './scenes/GalleryScene';
 import { GameScene } from './scenes/GameScene';
 import { RES, W, H } from './systems/view';
+import { installCheats } from './systems/cheats';
 
 async function start(): Promise<void> {
   try {
@@ -26,6 +27,7 @@ async function start(): Promise<void> {
     input: { activePointers: 2 },
     scene: [BootScene, MenuScene, CircuitScene, GalleryScene, GameScene]
   });
+  installCheats(game);
   // acceso para pruebas automáticas
   (window as unknown as { __game: Phaser.Game }).__game = game;
 }
