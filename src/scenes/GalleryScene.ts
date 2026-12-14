@@ -33,7 +33,11 @@ export class GalleryScene extends Phaser.Scene {
       });
       b.label.setX(20);
       b.sub?.setX(20);
-      b.addFace(this.add.image(-108, -2, (open ? 'p_' : 'sil_') + p.id).setScale(0.68 * TS));
+      const face = this.add.image(-106, -27, 'pt_' + p.id).setOrigin(0.5, 0);
+      const sc = 62 / face.width;
+      face.setScale(sc).setCrop(0, 0, face.width, 52 / sc);
+      if (!open) face.setTint(0x0a101c);
+      b.addFace(face);
     });
     new Button(this, 170, 112 + 8 * 66 + 4, 280, 50, 'Bolas rivales', 0xc62828, () => this.showBalls(), { size: 16 });
 

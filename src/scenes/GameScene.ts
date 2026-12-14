@@ -63,6 +63,7 @@ interface Tower {
   target: Targeting;
   sprite: Phaser.GameObjects.Image;
   racket: Phaser.GameObjects.Image;
+  bs: number;
   pips: Phaser.GameObjects.Graphics;
   kills: number;
 }
@@ -90,6 +91,7 @@ interface Spawner {
 }
 
 const SIDE_X = MAP_W;
+const TOKEN_H = 70;
 
 export class GameScene extends Phaser.Scene {
   private t!: Tournament;
@@ -195,7 +197,7 @@ export class GameScene extends Phaser.Scene {
       emitting: false
     });
     this.layerFx.add(this.emitter);
-    this.ghost = this.add.image(0, 0, 'p_tapon').setOrigin(0.5, 0.9).setScale(0.85 * TS).setAlpha(0.75).setVisible(false);
+    this.ghost = this.add.image(0, 0, 'pt_tapon').setOrigin(0.5, 1).setAlpha(0.75).setVisible(false);
 
     this.buildHud();
     this.buildSidebar();
@@ -449,14 +451,15 @@ export class GameScene extends Phaser.Scene {
   private moveGhost(x: number, y: number): void {
     this.gx = x;
     this.gy = y;
-    this.ghost.setPosition(x, y + 18).setVisible(true);
+    this.ghost.setPosition(x, y + 14).setVisible(true);
   }
 
   private startPlacing(p: PlayerDef): void {
     if (this.money < p.cost) return;
     this.select(null);
     this.placing = p;
-    this.ghost.setTexture('p_' + p.id).setVisible(false);
+    this.ghost.setTexture('pt_' + p.id).setVisible(false);
+    this.ghost.setScale(TOKEN_H / this.ghost.height);
     this.showPlayerInfo(p);
     this.refreshHud();
   }
@@ -477,17 +480,19 @@ export class GameScene extends Phaser.Scene {
   private place(p: PlayerDef, x: number, y: number): void {
     if (this.money < p.cost) return;
     this.money -= p.cost;
-    const sprite = this.add.image(x, y + 18, 'p_' + p.id).setOrigin(0.5, 0.9);
-    const racket = this.add.image(x + 18, y - 5, 'r_' + p.id).setOrigin(0.5, 0.9).setAngle(20).setScale(0.85 * TS);
+    const sprite = this.add.image(x, y + 14, 'pt_' + p.id).setOrigin(0.5, 1);
+    const bs = TOKEN_H / sprite.height;
+    const racket = this.add.image(x + 14, y - 30, 'r_' + p.id).setVisible(false);
     const pips = this.add.graphics();
     this.layerTowers.add([sprite, racket, pips]);
-    const tw: Tower = { def: p, x, y, levels: [0, 0], invested: p.cost, cd: 0.3, stats: this.calcStats(p, [0, 0]), auraMult: 1, target: 'first', sprite, racket, pips, kills: 0 };
+    const tw: Tower = { def: p, x, y, levels: [0, 0], invested: p.cost, cd: 0.3, stats: this.calcStats(p, [0, 0]), auraMult: 1, target: 'first', sprite, racket, pips, kills: 0, bs };
+    this.drawPips(tw);
     this.towers.push(tw);
     sprite.setDepth(y);
     racket.setDepth(y + 1);
-    pips.setDepth(y + 2);
-    sprite.setScale(0.2 * TS);
-    this.tweens.add({ targets: sprite, scale: 0.85 * TS, duration: 300, ease: 'Back.easeOut', onComplete: () => this.idle(tw) });
+    pips.setDepth(y - 1);
+    sprite.setScale(0.2 * bs);
+    this.tweens.add({ targets: sprite, scale: bs, duration: 300, ease: 'Back.easeOut', onComplete: () => this.idle(tw) });
     this.dust(x, y + 18);
     sfx.build();
     // seguir colocando si se pulsa Mayús; si no, seleccionar la torre nueva
@@ -551,8 +556,8 @@ export class GameScene extends Phaser.Scene {
     sfx.build();
     this.floatText(tw.x, tw.y - 44, `¡${SHOT_INFO[next.id].name}!`, '#e6ff3a', 18);
     this.tweens.killTweensOf(tw.sprite);
-    tw.sprite.setScale(0.85 * TS);
-    this.tweens.add({ targets: tw.sprite, scale: 1.05 * TS, duration: 130, yoyo: true, onComplete: () => this.idle(tw) });
+    tw.sprite.setScale(tw.bs).setAngle(0);
+    this.tweens.add({ targets: tw.sprite, scale: tw.bs * 1.18, duration: 130, yoyo: true, onComplete: () => this.idle(tw) });
     this.emitter.setParticleTint(0xffd54f);
     this.emitter.explode(18, tw.x, tw.y - 10);
     const ring = this.add.image(tw.x, tw.y + 10, 'ring').setScale(0.2 * TS).setTint(0xffd54f).setBlendMode(Phaser.BlendModes.ADD);
@@ -564,6 +569,15 @@ export class GameScene extends Phaser.Scene {
   private drawPips(tw: Tower): void {
     const g = tw.pips;
     g.clear();
+    // peana del jugador
+    g.fillStyle(0x000000, 0.35);
+    g.fillEllipse(tw.x + 2, tw.y + 16, 50, 18);
+    g.fillStyle(shadeTier(tw.def.look.shirt), 1);
+    g.fillEllipse(tw.x, tw.y + 15, 46, 16);
+    g.fillStyle(tw.def.look.shirt, 1);
+    g.fillEllipse(tw.x, tw.y + 13, 46, 14);
+    g.lineStyle(2, 0xffffff, 0.8);
+    g.strokeEllipse(tw.x, tw.y + 13, 46, 14);
     const total = tw.levels[0] + tw.levels[1];
     if (!total) return;
     const w = total * 8;
@@ -777,8 +791,8 @@ export class GameScene extends Phaser.Scene {
       for (const e of targets) this.fire(t, e);
       const dir = targets[0].x < t.x ? -1 : 1;
       t.sprite.setFlipX(dir < 0);
-      t.racket.setX(t.x + 18 * dir).setFlipX(dir < 0);
-      this.tweens.add({ targets: t.racket, angle: { from: -60 * dir, to: 40 * dir }, duration: 120, ease: 'Quad.easeOut' });
+      t.racket.setX(t.x + 14 * dir);
+      this.tweens.add({ targets: t.sprite, angle: { from: -6 * dir, to: 9 * dir }, duration: 90, yoyo: true, ease: 'Quad.easeOut' });
       sfx.pock();
     }
 
@@ -846,7 +860,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private fire(t: Tower, e: Enemy): void {
-    const sprite = this.add.image(t.racket.x, t.y - 24, 'proj').setScale(TS * (t.def.dmg > 30 ? 1.3 : 1));
+    const sprite = this.add.image(t.racket.x, t.y - 34, 'proj').setScale(TS * (t.def.dmg > 30 ? 1.3 : 1));
     this.layerFx.add(sprite);
     const crit = Math.random() < t.stats.crit;
     if (crit) sprite.setTint(0xff8a80).setScale(1.5 * TS);
@@ -981,7 +995,7 @@ export class GameScene extends Phaser.Scene {
 
   private idle(tw: Tower): void {
     if (!tw.sprite.active) return;
-    this.tweens.add({ targets: tw.sprite, scaleY: 0.88 * TS, duration: 700 + Math.random() * 300, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    this.tweens.add({ targets: tw.sprite, scaleY: tw.bs * 0.96, duration: 700 + Math.random() * 300, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
   }
 
   private dust(x: number, y: number): void {
